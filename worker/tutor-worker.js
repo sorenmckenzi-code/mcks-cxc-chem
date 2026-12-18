@@ -106,7 +106,7 @@ export default {
       text = env.GEMINI_API_KEY ? await askGemini(env, system, contents) : await askWorkersAI(env, system, contents);
     } catch (e) {
       if (e.busy) return reply({ error: "Prof. Atom is very busy right now. Try again in a minute." }, 429);
-      return reply({ error: "Prof. Atom couldn't answer right now." }, 502);
+      return reply({ error: "Prof. Atom couldn't answer right now.", detail: String(e && (e.message || e)).slice(0, 1200) }, 502);
     }
     text = String(text || "").replace(/<think>[\s\S]*?<\/think>/g, "").trim();
     if (!text) return reply({ error: "Prof. Atom couldn't answer that one." }, 502);
@@ -135,19 +135,21 @@ async function askWorkersAI(env, system, contents) {
   if (!env.AI) throw new Error("No AI binding");
   const messages = [{ role: "system", content: system }, ...contents.map(m => ({ role: m.role === "model" ? "assistant" : "user", content: m.text }))];
   const models = [env.CF_MODEL || "@cf/google/gemma-4-26b-a4b-it", "@cf/zai-org/glm-4.7-flash", "@cf/meta/llama-3.1-8b-instruct"];
-  let lastErr;
+  let lastErr; const errs = [];
   for (const m of models) {
     try {
-      const out = await env.AI.run(m, { messages, max_tokens: 900, temperature: 0.5 });
-      const t = out?.response ?? out?.choices?.[0]?.message?.content ?? out?.result?.response ?? "";
+      const out = await env.AI.run(m, { messages, max_tokens: 2500, temperature: 0.5, chat_template_kwargs: { enable_thinking: false } });
+      const msg = out?.choices?.[0]?.message || {};
+      const t = out?.response || msg.content || out?.result?.response || "";
       const txt = typeof t === "string" ? t : JSON.stringify(t);
       if (txt.trim()) return txt;
+      errs.push(m.split("/").pop() + ": empty " + JSON.stringify(out?.choices?.[0] || out).slice(0, 260));
     } catch (e) {
-      lastErr = e;
-      if (/quota|neuron|limit|4006|3036/i.test(String(e && e.message))) throw Object.assign(new Error("busy"), { busy: true });
+      lastErr = e; errs.push(m.split("/").pop() + ": " + String(e && e.message).slice(0, 200));
+      if (/quota|neuron|daily|4006|3036/i.test(String(e && e.message))) throw Object.assign(new Error("busy"), { busy: true });
     }
   }
-  throw lastErr || new Error("no answer");
+  throw new Error(errs.join(" | ") || "no answer");
 }
 
 // ---- Firebase ID token check (RS256 JWT signed by Google) ----
