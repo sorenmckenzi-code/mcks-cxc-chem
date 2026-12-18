@@ -53,7 +53,7 @@ export function atomSVG(z, opts = {}) {
   b += T(150, 312, `${NAMES[z]} (${ELEMENTS[z]})  ·  ${sh.join(",")}`, { size: 15, weight: 700 });
   return svg(W, H, b);
 }
-function atom(z) { z = Math.max(1, Math.min(20, +z || 1)); return { svg: atomSVG(z), caption: `${NAMES[z]}: ${z} protons, ${z} electrons arranged ${shells(z).join(",")}. Outer electrons in orange.` }; }
+function atom(z) { z = parseInt(z, 10); if (!(z >= 1 && z <= 20)) return null; return { svg: atomSVG(z), caption: `${NAMES[z]}: ${z} protons, ${z} electrons arranged ${shells(z).join(",")}. Outer electrons in orange.` }; }
 function triangle(top, l, r) {
   const names = { m: "mass (g)", n: "moles", M: "molar mass", c: "concentration", V: "volume (dm³)" };
   let b = P("M150 20 L280 220 L20 220 Z", { fill: C.soft, stroke: C.teal, w: 2.5 }) + L(70, 140, 230, 140, { stroke: C.teal, w: 2.5 }) + L(150, 140, 150, 220, { stroke: C.teal, w: 2.5 });
@@ -215,8 +215,8 @@ function chainSVG(n, double) {
   return svg(Math.max(W + 20, 160), 170, b);
 }
 const ANAME = ["", "methane", "ethane", "propane", "butane", "pentane"], ENAME = ["", "", "ethene", "propene", "but-1-ene"];
-function alkane(n) { n = Math.max(1, Math.min(5, +n || 1)); return { svg: chainSVG(n, false), caption: `${ANAME[n]}, C${n > 1 ? sub(n) : ""}H${sub(2 * n + 2)} — all single bonds (saturated).` }; }
-function alkene(n) { n = Math.max(2, Math.min(4, +n || 2)); return { svg: chainSVG(n, true), caption: `${ENAME[n]}, C${sub(n)}H${sub(2 * n)} — one C=C double bond (unsaturated).` }; }
+function alkane(n) { n = parseInt(n, 10); if (!(n >= 1 && n <= 5)) return null; return { svg: chainSVG(n, false), caption: `${ANAME[n]}, C${n > 1 ? sub(n) : ""}H${sub(2 * n + 2)} — all single bonds (saturated).` }; }
+function alkene(n) { n = parseInt(n, 10); if (!(n >= 2 && n <= 4)) return null; return { svg: chainSVG(n, true), caption: `${ENAME[n]}, C${sub(n)}H${sub(2 * n)} — one C=C double bond (unsaturated).` }; }
 function sub(n) { return String(n).replace(/\d/g, d => "₀₁₂₃₄₅₆₇₈₉"[d]); }
 function isomers() {
   let b = T(110, 20, "butane", { size: 14, weight: 700 }) + T(340, 20, "2-methylpropane", { size: 14, weight: 700 });
