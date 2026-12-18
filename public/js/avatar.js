@@ -127,3 +127,4 @@ export function localTutor(p) {
   lines.push("Try a similar question on your own to lock it in!");
   return lines.join("\n");
 }
+export const AVATAR_SVG = SVG;

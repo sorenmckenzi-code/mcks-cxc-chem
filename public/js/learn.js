@@ -1,0 +1,232 @@
+// Lessons, the virtual teacher (Prof. Atom) and the virtual lab.
+import { LESSONS_A } from "./lessons-a.js";
+import { LESSONS_B } from "./lessons-b.js";
+import { LESSONS_C } from "./lessons-c.js";
+import { diagram, DIAGRAM_HELP, NAMES, ELEMENTS } from "./diagrams.js";
+import { DEMOS, DEMO_HELP, formulaMass, parseFormula } from "./demos.js";
+import { AVATAR_SVG } from "./avatar.js";
+import { SITE } from "./config.js";
+import { VIDEOS } from "./videos.js";
+
+export const LESSONS = [...LESSONS_A, ...LESSONS_B, ...LESSONS_C];
+const byId = Object.fromEntries(LESSONS.map(l => [l.id, l]));
+const UNITS = ["Principles", "Organic", "Inorganic", "Everyday chemistry"];
+const UNIT_LABEL = { "Principles": "A · Principles of Chemistry", "Organic": "B · Organic Chemistry", "Inorganic": "B · Inorganic Chemistry", "Everyday chemistry": "C · Chemistry in Everyday Life" };
+
+function h(tag, attrs = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === null || v === undefined || v === false) continue;
+    if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (k === "class") el.className = v; else if (k === "value") el.value = v; else if (k === "html") el.innerHTML = v;
+    else el.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat(Infinity)) if (c !== null && c !== undefined && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  return el;
+}
+/** Safe mini-markdown: **bold**, line breaks, numbered/bulleted lines. Never trusts HTML. */
+export function rich(text) {
+  const frag = document.createDocumentFragment();
+  for (const raw of String(text).split("\n")) {
+    const line = raw.trim(); if (!line) continue;
+    const bullet = /^([-•*]|\d+[.)])\s+/.test(line);
+    const p = h(bullet ? "div" : "p", { class: bullet ? "rich-li" : "" });
+    line.replace(/^[-•*]\s+/, "• ").split(/(\*\*[^*]+\*\*)/).forEach(part => {
+      if (/^\*\*[^*]+\*\*$/.test(part)) p.append(h("strong", {}, part.slice(2, -2))); else if (part) p.append(document.createTextNode(part.replace(/\*\*/g, "")));
+    });
+    frag.append(p);
+  }
+  return frag;
+}
+function figure(id) { const d = diagram(id); if (!d) return null; return h("figure", { class: "dia" }, h("div", { html: d.svg }), d.caption ? h("figcaption", {}, d.caption) : null); }
+
+// ------------------------------------------------------------------ progress (per device)
+const progKey = (u) => "mcks-progress-" + (u?.uid || "guest");
+function getProg(u) { try { return JSON.parse(localStorage.getItem(progKey(u))) || {}; } catch (e) { return {}; } }
+function setProg(u, p) { try { localStorage.setItem(progKey(u), JSON.stringify(p)); } catch (e) {} }
+
+// ------------------------------------------------------------------ lessons library
+export function renderLessonList(root, ctx) {
+  const prog = getProg(ctx.user);
+  const q = h("input", { type: "search", placeholder: "Search topics… e.g. mole, titration, rusting", class: "lesson-search" });
+  const list = h("div");
+  const draw = () => {
+    const term = q.value.trim().toLowerCase();
+    list.replaceChildren(...UNITS.map(u => {
+      const items = LESSONS.filter(l => l.unit === u && (!term || (l.title + " " + l.words + " " + l.hook).toLowerCase().includes(term)));
+      if (!items.length) return null;
+      return h("section", {}, h("h2", { class: "unit-title" }, UNIT_LABEL[u]),
+        h("div", { class: "lesson-grid" }, items.map(l => h("button", { class: "lesson-card" + (prog[l.id]?.done ? " done" : ""), onclick: () => ctx.openLesson(l.id) },
+          h("div", { class: "lesson-num" }, String(l.n).padStart(2, "0")),
+          h("div", { class: "grow" }, h("div", { class: "lesson-title" }, l.title), h("div", { class: "muted small" }, l.hook),
+            h("div", { class: "lesson-meta" }, VIDEOS.has(l.id) ? h("span", { class: "chip blue" }, "▶ video") : null, l.demos.length ? h("span", { class: "chip grey" }, "lab") : null,
+              prog[l.id]?.best !== undefined ? h("span", { class: "chip " + (prog[l.id].best >= 75 ? "green" : "amber") }, `quiz ${prog[l.id].best}%`) : null))))));
+    }).filter(Boolean));
+    if (!list.children.length) list.append(h("p", { class: "empty" }, "No topic matches that. Try asking Prof. Atom instead!"));
+  };
+  q.addEventListener("input", draw);
+  const done = LESSONS.filter(l => prog[l.id]?.done).length;
+  root.append(h("div", { class: "page-head" }, h("h1", {}, "Lessons"), h("p", { class: "muted" }, `${LESSONS.length} CSEC topics · you've finished ${done}.`)),
+    h("div", { class: "learn-actions" }, q, h("button", { class: "btn", onclick: () => ctx.openTeacher() }, `Ask ${SITE.tutorName}`), h("button", { class: "btn secondary", onclick: () => ctx.openLab() }, "Virtual lab")), list);
+  draw();
+}
+
+// ------------------------------------------------------------------ one lesson
+export function renderLesson(root, id, ctx) {
+  const l = byId[id]; if (!l) { root.append(h("p", { class: "empty" }, "Lesson not found.")); return; }
+  const prog = getProg(ctx.user);
+  const ask = (q, style) => ctx.openTeacher({ question: q, style, lesson: l.id });
+  const idx = LESSONS.indexOf(l), prev = LESSONS[idx - 1], next = LESSONS[idx + 1];
+  root.append(h("div", { class: "lesson-page" },
+    h("button", { class: "linkish", onclick: () => ctx.openList() }, "← All lessons"),
+    h("div", { class: "lesson-hero" }, h("div", { class: "eyebrow" }, `Topic ${l.n} · ${UNIT_LABEL[l.unit]}`), h("h1", {}, l.title), h("p", { class: "lead" }, l.hook)),
+    VIDEOS.has(l.id) ? h("div", { class: "lesson-video" }, h("video", { src: `videos/${l.id}.mp4`, controls: true, preload: "metadata", playsinline: true, poster: `videos/${l.id}.jpg` }),
+      h("div", { class: "muted small" }, "Whiteboard video · narration is an AI voice")) : null,
+    h("nav", { class: "lesson-toc" }, l.sections.map((s, i) => h("a", { href: "#", onclick: (e) => { e.preventDefault(); document.getElementById(`sec-${i}`)?.scrollIntoView({ behavior: "smooth" }); } }, `${i + 1}. ${s.h}`)), h("a", { href: "#", onclick: (e) => { e.preventDefault(); document.getElementById("quiz")?.scrollIntoView({ behavior: "smooth" }); } }, "Quick quiz")),
+    l.sections.map((s, i) => h("section", { class: "card lesson-sec", id: `sec-${i}` },
+      h("h2", {}, h("span", { class: "sec-num" }, i + 1), s.h),
+      h("div", { class: "rich" }, rich(s.t)),
+      (s.dia || []).length ? h("div", { class: "dia-row" }, s.dia.map(figure)) : null,
+      s.like ? h("div", { class: "callout like" }, h("div", { class: "callout-title" }, "Think of it like this"), rich(s.like)) : null,
+      s.ex ? h("div", { class: "callout ex" }, h("div", { class: "callout-title" }, "Worked example"), rich(s.ex)) : null,
+      s.tip ? h("div", { class: "callout tip" }, h("div", { class: "callout-title" }, "Remember"), rich(s.tip)) : null,
+      h("div", { class: "sec-ask" }, h("span", { class: "muted small" }, `Still confused? ${SITE.tutorName} can:`),
+        h("button", { class: "btn tiny ghost", onclick: () => ask(`Explain "${s.h}" from the lesson "${l.title}" more simply.`, "simple") }, "Explain it simpler"),
+        h("button", { class: "btn tiny ghost", onclick: () => ask(`Give me another worked example about "${s.h}" (${l.title}).`, "example") }, "Another example"),
+        h("button", { class: "btn tiny ghost", onclick: () => ask(`Make "${s.h}" (${l.title}) fun and easy to remember.`, "fun") }, "Make it fun"),
+        h("button", { class: "btn tiny ghost", onclick: () => ask(`Quiz me on "${s.h}" (${l.title}).`, "quiz") }, "Quiz me")))),
+    l.demos.length ? h("section", { class: "card" }, h("h2", {}, "Try it in the virtual lab"), h("div", { class: "demo-buttons" }, l.demos.map(d => DEMOS[d] ? h("button", { class: "btn secondary", onclick: () => ctx.openLab(d) }, DEMOS[d].title) : null))) : null,
+    quizBlock(l, ctx, prog),
+    h("div", { class: "lesson-nav" }, prev ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(prev.id) }, `← ${prev.title}`) : h("span"),
+      next ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(next.id) }, `${next.title} →`) : h("span"))));
+}
+
+function quizBlock(l, ctx, prog) {
+  const answers = {}; const box = h("section", { class: "card", id: "quiz" }, h("h2", {}, "Quick quiz"), h("p", { class: "muted small" }, "Tap an answer. You'll see straight away if it's right."));
+  const score = h("div", { class: "score-line hidden" });
+  l.quiz.forEach((q, qi) => {
+    const fb = h("div", { class: "quiz-fb" });
+    const opts = q.o.map((o, oi) => h("button", { class: "quiz-opt", onclick: () => {
+      if (answers[qi] !== undefined) return; answers[qi] = oi;
+      opts.forEach((b, bi) => { b.disabled = true; if (bi === q.a) b.classList.add("right"); if (bi === oi && oi !== q.a) b.classList.add("wrong"); });
+      fb.replaceChildren(h("strong", {}, oi === q.a ? "Correct! " : "Not quite. "), q.why, oi !== q.a ? h("button", { class: "btn tiny ghost", onclick: () => ctx.openTeacher({ question: `I chose "${q.o[oi]}" for the question "${q.q}" but the answer is "${q.o[q.a]}". Why?`, style: "normal", lesson: l.id }) }, `Ask ${SITE.tutorName} why`) : null);
+      if (Object.keys(answers).length === l.quiz.length) {
+        const right = l.quiz.filter((qq, i) => answers[i] === qq.a).length, pc = Math.round(right / l.quiz.length * 100);
+        score.textContent = `You scored ${right}/${l.quiz.length} (${pc}%) ${pc === 100 ? "— perfect!" : pc >= 75 ? "— well done!" : "— read the sections again and try once more."}`; score.classList.remove("hidden");
+        const p = getProg(ctx.user); p[l.id] = { done: true, best: Math.max(pc, p[l.id]?.best ?? 0) }; setProg(ctx.user, p);
+      }
+    } }, h("span", { class: "opt-letter" }, "ABCD"[oi]), o));
+    box.append(h("div", { class: "quiz-q" }, h("div", { class: "strong" }, `${qi + 1}. ${q.q}`), h("div", { class: "quiz-opts" }, opts), fb));
+  });
+  box.append(score, h("button", { class: "btn small ghost", onclick: () => ctx.openLesson(l.id, "quiz") }, "Try the quiz again"));
+  return box;
+}
+
+// ------------------------------------------------------------------ virtual lab
+let labCleanup = null;
+export function renderLab(root, demoId, ctx) {
+  if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
+  const stage = h("div", { class: "card demo-stage" });
+  const open = (id) => {
+    if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
+    const d = DEMOS[id]; stage.replaceChildren(h("h2", {}, d.title), h("p", { class: "muted" }, d.blurb));
+    const body = h("div"); stage.append(body); labCleanup = d.render(body) || null;
+    menu.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.id === id));
+    stage.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const menu = h("div", { class: "lab-menu" }, Object.entries(DEMOS).map(([id, d]) => h("button", { class: "lab-item", "data-id": id, onclick: () => open(id) }, h("strong", {}, d.title), h("span", { class: "muted small" }, d.blurb))));
+  root.append(h("div", { class: "page-head" }, h("h1", {}, "Virtual lab"), h("p", { class: "muted" }, "Hands-on simulations. Change things and see what happens — nothing can break!")), menu, stage);
+  open(demoId && DEMOS[demoId] ? demoId : "particles");
+  return () => { if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; } };
+}
+
+// ------------------------------------------------------------------ the virtual teacher
+const STOP = new Set("the a an of to in is are and or what why how does do i me my you it its for on with be can explain about give make this that from as at by which who when where was were will would should could please tell more simply simpler".split(" "));
+const words = (s) => String(s).toLowerCase().replace(/[^a-z0-9₀-₉+\- ]/g, " ").split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
+const INDEX = LESSONS.flatMap(l => l.sections.map((s, i) => ({ l, s, i, bag: words([l.title, l.title, l.words, s.h, s.h, s.t, s.like, s.ex, s.tip].join(" ")) })));
+function search(q, prefer) {
+  const qs = words(q); if (!qs.length) return [];
+  return INDEX.map(it => {
+    let sc = 0; for (const w of qs) { const n = it.bag.filter(b => b === w || (w.length > 4 && b.startsWith(w.slice(0, -1)))).length; if (n) sc += 1 + Math.min(3, n) * 0.4; }
+    if (prefer && it.l.id === prefer) sc += 1.5; return { ...it, sc };
+  }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 3);
+}
+function smartTools(q) {
+  const tags = []; const low = q.toLowerCase();
+  for (let z = 1; z <= 20; z++) if (new RegExp(`\\b${NAMES[z].toLowerCase()}\\b`).test(low) && /atom|electron|shell|arrangement|configuration|structure|proton|neutron/.test(low)) { tags.push(`diagram:atom:${z}`); break; }
+  const fm = q.match(/\b(?:mr|molar mass|relative (?:formula|molecular) mass|mass) of\s+([A-Z][A-Za-z0-9()₀-₉.]*)/i);
+  if (fm) { try { const M = formulaMass(fm[1]); const counts = parseFormula(fm[1]); tags.push({ text: `**Mr of ${fm[1]}** = ${Object.entries(counts).map(([e, c]) => `${c} × ${e}`).join(" + ")} = **${M}**` }); } catch (e) {} }
+  return tags;
+}
+export function renderTeacher(root, ctx, start = {}) {
+  const history = []; let speaking = false; let voiceOn = false;
+  const thread = h("div", { class: "chat-thread", "aria-live": "polite" });
+  const input = h("textarea", { rows: 2, maxlength: 600, placeholder: "Ask anything about chemistry… e.g. “What is a mole?” or “Why does salt melt so high?”" });
+  let style = start.style || "normal";
+  const styles = [["normal", "Step by step"], ["simple", "Simpler"], ["example", "Worked example"], ["fun", "Make it fun"], ["quiz", "Quiz me"]];
+  const styleRow = h("div", { class: "style-row" }, h("span", { class: "muted small" }, "Answer style:"), styles.map(([k, lab]) => h("button", { class: "chip-btn" + (k === style ? " on" : ""), type: "button", onclick: (e) => { style = k; styleRow.querySelectorAll(".chip-btn").forEach(b => b.classList.remove("on")); e.currentTarget.classList.add("on"); } }, lab)));
+  const voiceBtn = h("button", { class: "btn tiny ghost", type: "button", onclick: () => { voiceOn = !voiceOn; voiceBtn.textContent = voiceOn ? "Voice: on" : "Voice: off"; if (!voiceOn) try { speechSynthesis.cancel(); } catch (e) {} } }, "Voice: off");
+  if (!("speechSynthesis" in window)) voiceBtn.classList.add("hidden");
+  const fig = h("div", { class: "teacher-fig", html: AVATAR_SVG });
+  const say = (text) => {
+    fig.classList.add("talking"); clearTimeout(say.t);
+    if (voiceOn) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/\[\[[^\]]+\]\]/g, "")); u.rate = 1; u.onend = () => fig.classList.remove("talking"); speechSynthesis.speak(u); return; } catch (e) {} }
+    say.t = setTimeout(() => fig.classList.remove("talking"), Math.min(6000, 800 + text.length * 20));
+  };
+  const bubble = (role, content) => { const b = h("div", { class: "msg " + role }, content); thread.append(b); b.scrollIntoView({ behavior: "smooth", block: "end" }); return b; };
+  const attachments = (tags) => h("div", { class: "msg-extras" }, tags.map(t => {
+    if (typeof t === "object") return h("div", { class: "callout ex" }, rich(t.text));
+    const [kind, ...rest] = t.split(":"); const arg = rest.join(":");
+    if (kind === "diagram") return figure(arg);
+    if (kind === "demo" && DEMOS[arg]) return h("button", { class: "btn small secondary", onclick: () => ctx.openLab(arg) }, `Open the ${DEMOS[arg].title}`);
+    if (kind === "lesson" && byId[arg]) return h("button", { class: "btn small ghost", onclick: () => ctx.openLesson(arg) }, `Read lesson: ${byId[arg].title}`);
+    return null;
+  }));
+  const localAnswer = (q, hits) => {
+    if (!hits.length) return { text: `Hmm, I couldn't find that in our lessons. Try asking with key words, like **"what is an isotope"** or **"how does a catalyst work"**. You can also open the Lessons page and search.`, tags: [] };
+    const top = hits[0], s = top.s;
+    const parts = [`Here's how our lesson **${top.l.title}** explains **${s.h}**:`, s.t];
+    if (style === "simple" && s.like) parts.push("**Think of it like this:** " + s.like);
+    else if (style === "example" && s.ex) parts.push("**Worked example:** " + s.ex);
+    else if (style === "fun" && (s.like || s.tip)) parts.push("**Easy way to remember:** " + (s.tip || s.like));
+    else if (style === "quiz") { const qq = top.l.quiz[0]; parts.push(`**Quick question:** ${qq.q}\n${qq.o.map((o, i) => `${"ABCD"[i]}) ${o}`).join("\n")}\n(Answer: ${"ABCD"[qq.a]} — ${qq.why})`); }
+    else if (s.like) parts.push("**Think of it like this:** " + s.like);
+    const tags = [...(s.dia || []).slice(0, 1).map(d => "diagram:" + d), `lesson:${top.l.id}`, ...(top.l.demos[0] ? [`demo:${top.l.demos[0]}`] : [])];
+    return { text: parts.join("\n"), tags };
+  };
+  const ask = async (q) => {
+    q = q.trim(); if (!q) return; input.value = "";
+    bubble("me", h("p", {}, q)); history.push({ role: "student", text: q });
+    const think = bubble("tutor thinking", h("p", {}, `${SITE.tutorName} is thinking…`));
+    const hits = search(q, start.lesson); const extra = smartTools(q);
+    let text, tags = [];
+    if (ctx.api.tutorAvailable) {
+      const context = hits.map(x => `[${x.l.id} ${x.l.title} — ${x.s.h}] ${x.s.t} ${x.s.ex ? "Example: " + x.s.ex : ""}`).join("\n\n");
+      const tools = `${DIAGRAM_HELP}, ${DEMO_HELP}, lesson:C01..C29 (${LESSONS.map(l => l.id + " " + l.title).join("; ")})`;
+      try {
+        text = await ctx.api.askTutor({ mode: "teach", style, question: q, context, tools, history: history.slice(-7, -1) });
+        tags = [...text.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1].trim()).filter(t => /^(diagram|demo|lesson):/.test(t) && (t.startsWith("diagram:") ? diagram(t.slice(8)) : true)).slice(0, 3);
+        text = text.replace(/\[\[[^\]]+\]\]/g, "").trim();
+        if (!tags.some(t => t.startsWith("lesson:")) && hits[0]) tags.push(`lesson:${hits[0].l.id}`);
+      } catch (e) {
+        const la = localAnswer(q, hits); text = la.text + `\n(My AI brain is busy right now, so this is from our lesson notes.)`; tags = la.tags;
+      }
+    } else if (extra.some(t => typeof t === "object")) { text = "To find Mr, add up the relative atomic masses (Ar) of **every** atom in the formula. Here it is worked out:"; tags = ["lesson:C03", "demo:mole"]; }
+    else { const la = localAnswer(q, hits); text = la.text; tags = la.tags; }
+    tags = [...extra, ...tags.filter(t => !extra.includes(t))];
+    think.remove();
+    bubble("tutor", h("div", {}, rich(text), tags.length ? attachments(tags) : null));
+    history.push({ role: "tutor", text }); say(text);
+  };
+  const form = h("form", { class: "chat-form", onsubmit: (e) => { e.preventDefault(); ask(input.value); } }, input, h("button", { class: "btn", type: "submit" }, "Ask"));
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(input.value); } });
+  const starters = ["What is a mole, in simple words?", "Show me the electron arrangement of chlorine", "Why does graphite conduct electricity?", "How do I balance Mg + O2 → MgO?", "What's the difference between strong and weak acids?", "How does soap remove grease?"];
+  root.append(
+    h("div", { class: "teacher-head" }, fig, h("div", { class: "grow" }, h("h1", {}, `Ask ${SITE.tutorName}`),
+      h("p", { class: "muted" }, "Your virtual chemistry teacher. Ask any question — I'll break it down, draw diagrams, and point you to the right lesson or lab."), voiceBtn)),
+    h("div", { class: "card chat-card" }, thread, styleRow, form,
+      h("div", { class: "starters" }, h("span", { class: "muted small" }, "Try:"), starters.map(s => h("button", { class: "chip-btn", type: "button", onclick: () => ask(s) }, s)))),
+    h("p", { class: "muted small" }, ctx.api.tutorAvailable ? `${SITE.tutorName} uses AI and can make mistakes — check with your lessons and your teacher. Don't type personal information.` : "AI is not connected here, so answers come from the lesson notes."));
+  bubble("tutor", h("div", {}, rich(`Hi! I'm **${SITE.tutorName}**. Ask me anything from the CSEC Chemistry syllabus — atoms, moles, acids, organic, anything. Pick an answer style below if you want it simpler, with an example, or as a fun memory trick.`)));
+  if (start.question) ask(start.question);
+}

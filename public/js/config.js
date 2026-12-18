@@ -23,4 +23,4 @@ export const firebaseConfig = {
 
 // Paste your Cloudflare Worker address here (README step 4).
 // Leave it as "" and the tutor will use your own written explanations only.
-export const TUTOR_URL = "";
+export const TUTOR_URL = "https://mcks-tutor.sorenmckenzi.workers.dev";

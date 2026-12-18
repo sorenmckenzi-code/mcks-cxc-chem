@@ -2,6 +2,7 @@ import { SITE, firebaseConfig } from "./config.js";
 import { markSubmission, markQuestion, formatAnswer, formatCorrect, pct, shuffled, isAnswered, LETTERS } from "./marking.js";
 import { SAMPLE_QUIZ } from "./sample-quiz.js";
 import { Avatar, localTutor } from "./avatar.js";
+import { renderLessonList, renderLesson, renderTeacher, renderLab } from "./learn.js";
 
 let api;
 const root = document.getElementById("app");
@@ -91,11 +92,26 @@ function shell(...content) {
 }
 function tabs(active) {
   const t = (id, label, go) => h("button", { class: "tab" + (active === id ? " active" : ""), onclick: go }, label);
+  if (user?.role !== "teacher") return h("nav", { class: "tabs" },
+    t("home", "My work", showStudentHome),
+    t("lessons", "Lessons", () => showLessons()),
+    t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
+    t("lab", "Virtual lab", () => showLab()));
   return h("nav", { class: "tabs" },
     t("classes", "Classes & students", showClasses),
     t("assignments", "Work & tests", showAssignments),
-    t("gradebook", "Gradebook", () => showGradebook()));
+    t("gradebook", "Gradebook", () => showGradebook()),
+    t("lessons", "Lessons", () => showLessons()),
+    t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
+    t("lab", "Virtual lab", () => showLab()));
 }
+
+// ------------------------------------------------------------------ lessons, virtual teacher, lab
+const learnCtx = () => ({ api, user, openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id) });
+function showLessons() { const box = h("div"); shell(tabs("lessons"), box); renderLessonList(box, learnCtx()); }
+function showLesson(id, at) { const box = h("div"); shell(tabs("lessons"), box); renderLesson(box, id, learnCtx()); if (at) setTimeout(() => document.getElementById(at)?.scrollIntoView(), 50); }
+function showTeacher(opts = {}) { const box = h("div"); shell(tabs("teacher"), box); renderTeacher(box, learnCtx(), opts); }
+function showLab(id) { const box = h("div"); shell(tabs("lab"), box); cleanup = renderLab(box, id, learnCtx()); }
 
 // ------------------------------------------------------------------ login
 function showLogin() {
@@ -704,7 +720,7 @@ async function showGradebook(classId) {
 
 // ================================================================== STUDENT
 async function showStudentHome() {
-  shell(h("p", { class: "muted" }, "Loading…"));
+  shell(tabs("home"), h("p", { class: "muted" }, "Loading…"));
   const list = await api.listAssignments();
   const subs = {};
   await Promise.all(list.map(async a => { subs[a.id] = await api.getMySubmission(a.id); }));
@@ -729,12 +745,12 @@ async function showStudentHome() {
   };
   const todo = list.filter(a => a.type !== "paper" && subs[a.id]?.status !== "submitted");
   const done = list.filter(a => !todo.includes(a));
-  shell(h("section", { class: "hero small-hero" }, h("div", { class: "hero-avatar", id: "hero-avatar" }),
+  shell(tabs("home"), h("section", { class: "hero small-hero" }, h("div", { class: "hero-avatar", id: "hero-avatar" }),
       h("div", {}, h("h1", {}, `Hi, ${user.name.split(" ")[0]}!`), h("p", { class: "lead" }, todo.length ? `You have ${todo.length} thing${todo.length === 1 ? "" : "s"} to do.` : "You're all caught up."))),
     h("h2", {}, "To do"), todo.length ? todo.map(item) : h("p", { class: "empty" }, "Nothing to do right now."),
     done.length ? [h("h2", {}, "Done"), done.map(item)] : null);
   const av = new Avatar(document.getElementById("hero-avatar"));
-  av.say(todo.length ? "Pick something from your list and let's get started. If you get stuck on homework, ask me for a hint!" : "Great work! Check your results to see what you can improve.");
+  av.say(todo.length ? "Pick something from your list and let's get started. Stuck? Open Lessons, or ask me anything in the Ask tab!" : "You're all caught up! Why not explore a lesson or try the Virtual lab?");
 }
 
 async function askTutor(av, payload) {
