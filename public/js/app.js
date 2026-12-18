@@ -2,7 +2,6 @@ import { SITE, firebaseConfig } from "./config.js";
 import { markSubmission, markQuestion, formatAnswer, formatCorrect, pct, shuffled, isAnswered, LETTERS } from "./marking.js";
 import { SAMPLE_QUIZ } from "./sample-quiz.js";
 import { Avatar, localTutor } from "./avatar.js";
-import { renderLessonList, renderLesson, renderTeacher, renderLab } from "./learn.js";
 
 let api;
 const root = document.getElementById("app");
@@ -108,10 +107,12 @@ function tabs(active) {
 
 // ------------------------------------------------------------------ lessons, virtual teacher, lab
 const learnCtx = () => ({ api, user, openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id) });
-function showLessons() { const box = h("div"); shell(tabs("lessons"), box); renderLessonList(box, learnCtx()); }
-function showLesson(id, at) { const box = h("div"); shell(tabs("lessons"), box); renderLesson(box, id, learnCtx()); if (at) setTimeout(() => document.getElementById(at)?.scrollIntoView(), 50); }
-function showTeacher(opts = {}) { const box = h("div"); shell(tabs("teacher"), box); renderTeacher(box, learnCtx(), opts); }
-function showLab(id) { const box = h("div"); shell(tabs("lab"), box); cleanup = renderLab(box, id, learnCtx()); }
+let learnMod = null;
+async function learn(tab) { const box = h("div", {}, h("p", { class: "muted" }, "Loading…")); shell(tabs(tab), box); learnMod = learnMod || await import("./learn.js"); box.replaceChildren(); return box; }
+async function showLessons() { const box = await learn("lessons"); learnMod.renderLessonList(box, learnCtx()); }
+async function showLesson(id, at) { const box = await learn("lessons"); learnMod.renderLesson(box, id, learnCtx()); if (at) setTimeout(() => document.getElementById(at)?.scrollIntoView(), 50); }
+async function showTeacher(opts = {}) { const box = await learn("teacher"); learnMod.renderTeacher(box, learnCtx(), opts); }
+async function showLab(id) { const box = await learn("lab"); cleanup = learnMod.renderLab(box, id, learnCtx()); }
 
 // ------------------------------------------------------------------ login
 function showLogin() {
