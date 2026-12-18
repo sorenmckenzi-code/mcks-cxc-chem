@@ -12,7 +12,7 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 
 ## Deploying
 - GitHub Pages serves `public/` via `.github/workflows/pages.yml` and redeploys on every push to `main`. Live: https://sorenmckenzi-code.github.io/mcks-cxc-chem/
-- Push with: `git -c push.negotiate=true push origin main`.
+- Push with: `git -c push.negotiate=true push origin main`. The workflow stamps `?v=<commit>` onto CSS/JS/module imports so browsers pick up changes; keep imports in the form `from "./name.js"` / `import("./name.js")` so the stamp applies. index.html itself may be cached up to 10 minutes.
 - If you change data shapes or permissions, also update `firestore.rules` and tell the teacher it must be republished in Firebase (or republish it yourself through the Firebase console if a browser is available).
 
 ## Testing before pushing
