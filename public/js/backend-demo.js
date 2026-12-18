@@ -227,5 +227,25 @@ export const api = {
     save();
   },
 
+  // ---------- teacher-made lessons (demo: stored in this browser) ----------
+  async listMyLessons() {
+    const u = me(), db = load(); db.lessons = db.lessons || {};
+    let list = Object.values(db.lessons);
+    if (u.role !== "teacher") list = list.filter(l => l.published && l.teacherUid === u.teacherUid && (!(l.classIds || []).length || l.classIds.includes(u.classId)));
+    else list = list.filter(l => l.teacherUid === u.uid);
+    return clone(list);
+  },
+  async getMyLesson(id) { me(); return clone((load().lessons || {})[id]) || null; },
+  async saveMyLesson(lesson) {
+    const t = teacher(), db = load(); db.lessons = db.lessons || {};
+    const id = lesson.id || "L" + uid();
+    db.lessons[id] = { ...clone(lesson), id, teacherUid: t.uid, updatedAt: Date.now(), createdAt: db.lessons[id]?.createdAt || Date.now() };
+    save(); return id;
+  },
+  async deleteMyLesson(id) { teacher(); const db = load(); const l = (db.lessons || {})[id]; (l?.blocks || []).forEach(b => b.imageId && delete (db.images || {})[b.imageId]); delete db.lessons[id]; save(); },
+  async saveImage(dataUrl) { teacher(); const db = load(); db.images = db.images || {}; const id = "I" + uid(); db.images[id] = dataUrl; save(); return id; },
+  async getImage(id) { me(); return (load().images || {})[id] || ""; },
+  async deleteImage(id) { teacher(); delete (load().images || {})[id]; save(); },
+
   async askTutor() { err("No AI connected in demo mode."); },
 };

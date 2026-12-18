@@ -74,6 +74,7 @@ function logoMark() {
 }
 function shell(...content) {
   if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
+  window.onbeforeunload = null;
   const header = h("header", { class: "topbar" },
     h("div", { class: "brand" },
       logoMark(),
@@ -106,12 +107,15 @@ function tabs(active) {
 }
 
 // ------------------------------------------------------------------ lessons, virtual teacher, lab
-const learnCtx = () => ({ api, user, openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id) });
+const learnCtx = () => ({ api, user, openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
+  openCustom: (id) => showCustom(id), editLesson: (id, topic) => showLessonEditor(id, topic), lessonsChanged: () => learnMod?.lessonsChanged() });
 let learnMod = null;
 async function learn(tab) { const box = h("div", {}, h("p", { class: "muted" }, "Loading…")); shell(tabs(tab), box); learnMod = learnMod || await import("./learn.js"); box.replaceChildren(); return box; }
 async function showLessons() { const box = await learn("lessons"); learnMod.renderLessonList(box, learnCtx()); }
 async function showLesson(id, at) { const box = await learn("lessons"); learnMod.renderLesson(box, id, learnCtx()); if (at) setTimeout(() => document.getElementById(at)?.scrollIntoView(), 50); }
 async function showTeacher(opts = {}) { const box = await learn("teacher"); learnMod.renderTeacher(box, learnCtx(), opts); }
+async function showCustom(id) { const box = await learn("lessons"); await learnMod.renderCustom(box, id, learnCtx()); }
+async function showLessonEditor(id, topic) { const box = await learn("lessons"); await learnMod.renderLessonEditor(box, id, { ...learnCtx(), presetTopic: topic || "" }); }
 async function showLab(id) { const box = await learn("lab"); cleanup = learnMod.renderLab(box, id, learnCtx()); }
 
 // ------------------------------------------------------------------ login

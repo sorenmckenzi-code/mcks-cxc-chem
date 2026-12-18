@@ -64,6 +64,23 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
 
+    // ---------- teacher-made lessons and their pictures ----------
+    match /lessons/{lid} {
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+    match /images/{iid} {
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid
+        && request.resource.data.data is string && request.resource.data.data.size() < 950000;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
     // ---------- students' answers ----------
     match /submissions/{sid} {
       // A student may look up their own (id = assignmentId_studentUid)

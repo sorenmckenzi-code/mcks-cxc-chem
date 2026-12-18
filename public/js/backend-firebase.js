@@ -21,7 +21,7 @@ const helperAuth = initializeAuth(helperApp, { persistence: inMemoryPersistence 
 const STUDENT_DOMAIN = "students.chemclass.app";
 const studentEmail = (code, no) => `${String(code).trim().toLowerCase()}-${String(no).trim()}@${STUDENT_DOMAIN}`;
 
-const TIME_FIELDS = ["startedAt", "submittedAt", "createdAt", "markedAt", "lastSaved"];
+const TIME_FIELDS = ["startedAt", "submittedAt", "createdAt", "markedAt", "lastSaved", "updatedAt"];
 function out(snap) {
   if (!snap.exists()) return null;
   const d = { id: snap.id, ...snap.data() };
@@ -42,6 +42,7 @@ function friendly(e) {
 }
 
 let current = null;
+const imgCache = new Map();
 let authCb = null;
 let emitSeq = 0;
 async function emit(user) {
@@ -227,6 +228,43 @@ export const api = {
     if (events) patch.events = events.slice(-200);
     await updateDoc(doc(db, "submissions", aid + "_" + u.uid), patch);
   }),
+
+  // ---------- teacher-made lessons ----------
+  listMyLessons: wrap(async () => {
+    const u = me();
+    if (u.role === "teacher") return all(query(collection(db, "lessons"), where("teacherUid", "==", u.uid)));
+    if (!u.teacherUid) return [];
+    const list = await all(query(collection(db, "lessons"), where("teacherUid", "==", u.teacherUid), where("published", "==", true)));
+    return list.filter(l => !(l.classIds || []).length || l.classIds.includes(u.classId));
+  }),
+  getMyLesson: wrap(async (id) => { me(); return out(await getDoc(doc(db, "lessons", id))); }),
+  saveMyLesson: wrap(async (lesson) => {
+    const t = teacher();
+    const ref = lesson.id ? doc(db, "lessons", lesson.id) : doc(collection(db, "lessons"));
+    const { id, ...data } = lesson;
+    data.teacherUid = t.uid; data.updatedAt = serverTimestamp();
+    if (!id) data.createdAt = serverTimestamp(); else delete data.createdAt;
+    await setDoc(ref, data, { merge: !!id });
+    return ref.id;
+  }),
+  deleteMyLesson: wrap(async (id) => {
+    teacher();
+    const l = out(await getDoc(doc(db, "lessons", id)));
+    for (const b of (l?.blocks || [])) if (b.type === "image" && b.imageId) await deleteDoc(doc(db, "images", b.imageId)).catch(() => {});
+    await deleteDoc(doc(db, "lessons", id));
+  }),
+  saveImage: wrap(async (dataUrl) => {
+    const t = teacher();
+    const ref = doc(collection(db, "images"));
+    await setDoc(ref, { teacherUid: t.uid, data: dataUrl, createdAt: serverTimestamp() });
+    return ref.id;
+  }),
+  getImage: wrap(async (id) => {
+    if (imgCache.has(id)) return imgCache.get(id);
+    const d = out(await getDoc(doc(db, "images", id)));
+    const url = d?.data || ""; imgCache.set(id, url); return url;
+  }),
+  deleteImage: wrap(async (id) => { teacher(); await deleteDoc(doc(db, "images", id)); }),
 
   // ---------- AI tutor ----------
   async askTutor(payload) {

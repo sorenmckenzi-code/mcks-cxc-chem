@@ -7,6 +7,7 @@ import { DEMOS, DEMO_HELP, formulaMass, parseFormula } from "./demos.js";
 import { AVATAR_SVG } from "./avatar.js";
 import { SITE } from "./config.js";
 import { VIDEOS } from "./videos.js";
+import { renderCustomLesson, renderEditor, lessonText } from "./custom-lessons.js";
 
 export const LESSONS = [...LESSONS_A, ...LESSONS_B, ...LESSONS_C];
 const byId = Object.fromEntries(LESSONS.map(l => [l.id, l]));
@@ -40,6 +41,34 @@ export function rich(text) {
 }
 function figure(id) { const d = diagram(id); if (!d) return null; return h("figure", { class: "dia" }, h("div", { html: d.svg }), d.caption ? h("figcaption", {}, d.caption) : null); }
 
+// ------------------------------------------------------------------ teacher-made lessons
+let customCache = null;
+export function lessonsChanged() { customCache = null; }
+async function customLessons(ctx) {
+  if (!customCache) customCache = ctx.api.listMyLessons ? ctx.api.listMyLessons().catch(() => []) : Promise.resolve([]);
+  const list = await customCache;
+  return [...list].sort((a, b) => (a.title || "").localeCompare(b.title || ""));
+}
+function customCard(c, ctx) {
+  const topic = c.topic && byId[c.topic];
+  return h("button", { class: "lesson-card custom", onclick: () => ctx.openCustom(c.id) },
+    h("div", { class: "lesson-num custom-num" }, "★"),
+    h("div", { class: "grow" }, h("div", { class: "lesson-title" }, c.title || "Untitled"), c.summary ? h("div", { class: "muted small" }, c.summary) : null,
+      h("div", { class: "lesson-meta" }, topic ? h("span", { class: "chip grey" }, `extra for: ${topic.title}`) : null,
+        ctx.user?.role === "teacher" ? h("span", { class: "chip " + (c.published ? "green" : "amber") }, c.published ? "published" : "draft") : null)));
+}
+export async function renderCustom(root, id, ctx) {
+  const list = await customLessons(ctx); let l = list.find(x => x.id === id);
+  if (!l) l = await ctx.api.getMyLesson(id).catch(() => null);
+  if (!l) { root.append(h("p", { class: "empty" }, "This lesson isn't available.")); return; }
+  renderCustomLesson(root, l, ctx, l.topic && byId[l.topic] ? byId[l.topic].title : "");
+}
+export async function renderLessonEditor(root, id, ctx) {
+  const [list, classes] = await Promise.all([customLessons(ctx), ctx.api.listClasses().catch(() => [])]);
+  const l = id ? (list.find(x => x.id === id) || await ctx.api.getMyLesson(id)) : null;
+  renderEditor(root, l, { ...ctx, lessonsChanged }, { topics: LESSONS, classes: classes.filter(c => !c.archived) });
+}
+
 // ------------------------------------------------------------------ progress (per device)
 const progKey = (u) => "mcks-progress-" + (u?.uid || "guest");
 function getProg(u) { try { return JSON.parse(localStorage.getItem(progKey(u))) || {}; } catch (e) { return {}; } }
@@ -65,9 +94,19 @@ export function renderLessonList(root, ctx) {
     if (!list.children.length) list.append(h("p", { class: "empty" }, "No topic matches that. Try asking Prof. Atom instead!"));
   };
   q.addEventListener("input", draw);
+  const mine = h("div");
+  customLessons(ctx).then(cl => {
+    const teacherView = ctx.user?.role === "teacher";
+    if (!cl.length && !teacherView) return;
+    mine.append(h("section", {}, h("h2", { class: "unit-title" }, teacherView ? "My lessons" : "From your teacher"),
+      teacherView ? h("p", { class: "muted small" }, "Lessons you make appear here. Students only see the ones you publish.") : null,
+      h("div", { class: "lesson-grid" }, cl.map(c => customCard(c, ctx)),
+        teacherView ? h("button", { class: "lesson-card new-card", onclick: () => ctx.editLesson(null) }, h("div", { class: "lesson-num custom-num" }, "+"), h("div", { class: "grow" }, h("div", { class: "lesson-title" }, "New lesson"), h("div", { class: "muted small" }, "Add your own notes, pictures, videos and questions"))) : null)));
+  });
   const done = LESSONS.filter(l => prog[l.id]?.done).length;
   root.append(h("div", { class: "page-head" }, h("h1", {}, "Lessons"), h("p", { class: "muted" }, `${LESSONS.length} CSEC topics · you've finished ${done}.`)),
-    h("div", { class: "learn-actions" }, q, h("button", { class: "btn", onclick: () => ctx.openTeacher() }, `Ask ${SITE.tutorName}`), h("button", { class: "btn secondary", onclick: () => ctx.openLab() }, "Virtual lab")), list);
+    h("div", { class: "learn-actions" }, q, h("button", { class: "btn", onclick: () => ctx.openTeacher() }, `Ask ${SITE.tutorName}`), h("button", { class: "btn secondary", onclick: () => ctx.openLab() }, "Virtual lab"),
+      ctx.user?.role === "teacher" ? h("button", { class: "btn ghost", onclick: () => ctx.editLesson(null) }, "+ New lesson") : null), mine, list);
   draw();
 }
 
@@ -77,6 +116,14 @@ export function renderLesson(root, id, ctx) {
   const prog = getProg(ctx.user);
   const ask = (q, style) => ctx.openTeacher({ question: q, style, lesson: l.id });
   const idx = LESSONS.indexOf(l), prev = LESSONS[idx - 1], next = LESSONS[idx + 1];
+  const extras = h("div");
+  customLessons(ctx).then(cl => {
+    const mine = cl.filter(c => c.topic === l.id), teacherView = ctx.user?.role === "teacher";
+    if (!mine.length && !teacherView) return;
+    extras.append(h("section", { class: "card extras-card" }, h("h2", {}, "From your teacher"),
+      mine.length ? h("div", { class: "lesson-grid" }, mine.map(c => customCard(c, ctx))) : h("p", { class: "muted small" }, "Add your own notes, videos or worksheets to this topic. Students will see them here."),
+      teacherView ? h("button", { class: "btn small", onclick: () => ctx.editLesson(null, l.id) }, "+ Add material to this topic") : null));
+  });
   root.append(h("div", { class: "lesson-page" },
     h("button", { class: "linkish", onclick: () => ctx.openList() }, "← All lessons"),
     h("div", { class: "lesson-hero" }, h("div", { class: "eyebrow" }, `Topic ${l.n} · ${UNIT_LABEL[l.unit]}`), h("h1", {}, l.title), h("p", { class: "lead" }, l.hook)),
@@ -95,6 +142,7 @@ export function renderLesson(root, id, ctx) {
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Give me another worked example about "${s.h}" (${l.title}).`, "example") }, "Another example"),
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Make "${s.h}" (${l.title}) fun and easy to remember.`, "fun") }, "Make it fun"),
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Quiz me on "${s.h}" (${l.title}).`, "quiz") }, "Quiz me")))),
+    extras,
     l.demos.length ? h("section", { class: "card" }, h("h2", {}, "Try it in the virtual lab"), h("div", { class: "demo-buttons" }, l.demos.map(d => DEMOS[d] ? h("button", { class: "btn secondary", onclick: () => ctx.openLab(d) }, DEMOS[d].title) : null))) : null,
     quizBlock(l, ctx, prog),
     h("div", { class: "lesson-nav" }, prev ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(prev.id) }, `← ${prev.title}`) : h("span"),
@@ -144,9 +192,10 @@ export function renderLab(root, demoId, ctx) {
 const STOP = new Set("the a an of to in is are and or what why how does do i me my you it its for on with be can explain about give make this that from as at by which who when where was were will would should could please tell more simply simpler".split(" "));
 const words = (s) => String(s).toLowerCase().replace(/[^a-z0-9₀-₉+\- ]/g, " ").split(/\s+/).filter(w => w.length > 2 && !STOP.has(w));
 const INDEX = LESSONS.flatMap(l => l.sections.map((s, i) => ({ l, s, i, bag: words([l.title, l.title, l.words, s.h, s.h, s.t, s.like, s.ex, s.tip].join(" ")) })));
+let CUSTOM_INDEX = [];
 function search(q, prefer) {
   const qs = words(q); if (!qs.length) return [];
-  return INDEX.map(it => {
+  return [...INDEX, ...CUSTOM_INDEX].map(it => {
     let sc = 0; for (const w of qs) { const n = it.bag.filter(b => b === w || (w.length > 4 && b.startsWith(w.slice(0, -1)))).length; if (n) sc += 1 + Math.min(3, n) * 0.4; }
     if (prefer && it.l.id === prefer) sc += 1.5; return { ...it, sc };
   }).filter(x => x.sc > 0).sort((a, b) => b.sc - a.sc).slice(0, 3);
@@ -159,6 +208,10 @@ function smartTools(q) {
   return tags;
 }
 export function renderTeacher(root, ctx, start = {}) {
+  const ready = customLessons(ctx).then(cl => {
+    CUSTOM_INDEX = cl.map(c => { const text = lessonText(c); const fake = { id: c.id, title: c.title, quiz: [{ q: "", o: [""], a: 0, why: "" }], demos: [], custom: true };
+      return { l: fake, s: { h: c.title, t: text.slice(0, 1500) }, i: 0, bag: words(text + " " + c.title + " " + c.title) }; });
+  });
   const history = []; let speaking = false; let voiceOn = false;
   const thread = h("div", { class: "chat-thread", "aria-live": "polite" });
   const input = h("textarea", { rows: 2, maxlength: 600, placeholder: "Ask anything about chemistry… e.g. “What is a mole?” or “Why does salt melt so high?”" });
@@ -180,6 +233,7 @@ export function renderTeacher(root, ctx, start = {}) {
     if (kind === "diagram") return figure(arg);
     if (kind === "demo" && DEMOS[arg]) return h("button", { class: "btn small secondary", onclick: () => ctx.openLab(arg) }, `Open the ${DEMOS[arg].title}`);
     if (kind === "lesson" && byId[arg]) return h("button", { class: "btn small ghost", onclick: () => ctx.openLesson(arg) }, `Read lesson: ${byId[arg].title}`);
+    if (kind === "custom") return h("button", { class: "btn small ghost", onclick: () => ctx.openCustom(arg) }, "Read your teacher's lesson");
     return null;
   }));
   const localAnswer = (q, hits) => {
@@ -189,25 +243,26 @@ export function renderTeacher(root, ctx, start = {}) {
     if (style === "simple" && s.like) parts.push("**Think of it like this:** " + s.like);
     else if (style === "example" && s.ex) parts.push("**Worked example:** " + s.ex);
     else if (style === "fun" && (s.like || s.tip)) parts.push("**Easy way to remember:** " + (s.tip || s.like));
-    else if (style === "quiz") { const qq = top.l.quiz[0]; parts.push(`**Quick question:** ${qq.q}\n${qq.o.map((o, i) => `${"ABCD"[i]}) ${o}`).join("\n")}\n(Answer: ${"ABCD"[qq.a]} — ${qq.why})`); }
+    else if (style === "quiz" && !top.l.custom) { const qq = top.l.quiz[0]; parts.push(`**Quick question:** ${qq.q}\n${qq.o.map((o, i) => `${"ABCD"[i]}) ${o}`).join("\n")}\n(Answer: ${"ABCD"[qq.a]} — ${qq.why})`); }
     else if (s.like) parts.push("**Think of it like this:** " + s.like);
-    const tags = [...(s.dia || []).slice(0, 1).map(d => "diagram:" + d), `lesson:${top.l.id}`, ...(top.l.demos[0] ? [`demo:${top.l.demos[0]}`] : [])];
+    const tags = top.l.custom ? [`custom:${top.l.id}`] : [...(s.dia || []).slice(0, 1).map(d => "diagram:" + d), `lesson:${top.l.id}`, ...(top.l.demos[0] ? [`demo:${top.l.demos[0]}`] : [])];
     return { text: parts.join("\n"), tags };
   };
   const ask = async (q) => {
     q = q.trim(); if (!q) return; input.value = "";
     bubble("me", h("p", {}, q)); history.push({ role: "student", text: q });
     const think = bubble("tutor thinking", h("p", {}, `${SITE.tutorName} is thinking…`));
-    const hits = search(q, start.lesson); const extra = smartTools(q);
+    await ready.catch(() => {});
+    const hits = search(q, start.lesson || start.custom); const extra = smartTools(q);
     let text, tags = [];
     if (ctx.api.tutorAvailable) {
-      const context = hits.map(x => `[${x.l.id} ${x.l.title} — ${x.s.h}] ${x.s.t} ${x.s.ex ? "Example: " + x.s.ex : ""}`).join("\n\n");
+      const context = hits.map(x => `[${x.l.custom ? "Teacher's own lesson" : x.l.id} ${x.l.title} — ${x.s.h}] ${x.s.t} ${x.s.ex ? "Example: " + x.s.ex : ""}`).join("\n\n");
       const tools = `${DIAGRAM_HELP}, ${DEMO_HELP}, lesson:C01..C29 (${LESSONS.map(l => l.id + " " + l.title).join("; ")})`;
       try {
         text = await ctx.api.askTutor({ mode: "teach", style, question: q, context, tools, history: history.slice(-7, -1) });
         tags = [...text.matchAll(/\[\[([^\]]+)\]\]/g)].map(m => m[1].trim()).filter(t => /^(diagram|demo|lesson):/.test(t) && (t.startsWith("diagram:") ? diagram(t.slice(8)) : true)).slice(0, 3);
         text = text.replace(/\[\[[^\]]+\]\]/g, "").trim();
-        if (!tags.some(t => t.startsWith("lesson:")) && hits[0]) tags.push(`lesson:${hits[0].l.id}`);
+        if (!tags.some(t => t.startsWith("lesson:")) && hits[0]) tags.push(hits[0].l.custom ? `custom:${hits[0].l.id}` : `lesson:${hits[0].l.id}`);
       } catch (e) {
         const la = localAnswer(q, hits); text = la.text + `\n(My AI brain is busy right now, so this is from our lesson notes.)`; tags = la.tags;
       }
