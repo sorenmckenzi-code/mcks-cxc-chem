@@ -143,10 +143,11 @@ function showLogin() {
       h("button", { class: "btn", onclick: () => api.demoLogin("teacher") }, "Enter as the teacher"),
       h("button", { class: "btn secondary", onclick: () => api.demoLogin("student") }, "Enter as a student"))) : null;
 
-  shell(h("section", { class: "hero" },
-      h("div", { class: "hero-avatar", id: "hero-avatar" }),
-      h("div", {}, h("h1", {}, "Welcome to " + SITE.title),
-        h("p", { class: "lead" }, `Classwork, homework and tests — with ${SITE.tutorName} to help when you get stuck.`))),
+  shell(h("section", { class: "banner" },
+      h("div", { class: "banner-text" },
+        h("h1", {}, "Welcome to " + SITE.title),
+        h("p", { class: "lead" }, `Classwork, homework and tests — with ${SITE.tutorName} to help when you get stuck.`),
+        h("div", { class: "hero-avatar", id: "hero-avatar" }))),
     demo, h("div", { class: "grid2" }, studentForm, teacherForm), err);
   const av = new Avatar(document.getElementById("hero-avatar"));
   av.say(`Hi! I'm ${SITE.tutorName}. Sign in and let's do some chemistry!`);

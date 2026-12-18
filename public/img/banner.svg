@@ -1,0 +1,124 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 520" preserveAspectRatio="xMidYMid slice" role="img" aria-label="A sunny chemistry lab with flasks, beakers and green hills outside">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8fdcd3"/>
+      <stop offset="0.65" stop-color="#d7f3ec"/>
+      <stop offset="1" stop-color="#fff3df"/>
+    </linearGradient>
+    <linearGradient id="bench" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0f766e"/>
+      <stop offset="1" stop-color="#0b5550"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff" stop-opacity=".55"/>
+      <stop offset=".5" stop-color="#ffffff" stop-opacity=".15"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity=".45"/>
+    </linearGradient>
+    <radialGradient id="glowO" cx=".5" cy=".6" r=".6">
+      <stop offset="0" stop-color="#ffd08a"/><stop offset="1" stop-color="#f97316"/>
+    </radialGradient>
+    <radialGradient id="glowP" cx=".5" cy=".55" r=".6">
+      <stop offset="0" stop-color="#d8c8ff"/><stop offset="1" stop-color="#7c3aed"/>
+    </radialGradient>
+    <radialGradient id="glowT" cx=".5" cy=".5" r=".7">
+      <stop offset="0" stop-color="#b6f5ea"/><stop offset="1" stop-color="#14b8a6"/>
+    </radialGradient>
+  </defs>
+
+  <!-- sky, sun, clouds -->
+  <rect width="1600" height="520" fill="url(#sky)"/>
+  <circle cx="1270" cy="110" r="62" fill="#ffd36e"/>
+  <circle cx="1270" cy="110" r="95" fill="#ffd36e" opacity=".25"/>
+  <g fill="#fff" opacity=".9">
+    <ellipse cx="380" cy="90" rx="70" ry="20"/><ellipse cx="430" cy="78" rx="50" ry="22"/>
+    <ellipse cx="980" cy="70" rx="80" ry="18"/><ellipse cx="1030" cy="60" rx="45" ry="18"/>
+  </g>
+
+  <!-- Blue Mountains style hills -->
+  <path d="M0 300 C150 230 260 250 380 215 C520 175 600 230 720 205 C860 175 960 150 1100 190 C1230 225 1350 170 1600 200 L1600 520 L0 520 Z" fill="#5fb39a"/>
+  <path d="M0 340 C180 290 330 320 470 290 C620 260 760 300 900 280 C1060 255 1200 290 1350 265 C1450 250 1530 270 1600 260 L1600 520 L0 520 Z" fill="#3f9a78"/>
+  <path d="M0 380 C200 350 420 370 640 345 C860 320 1080 360 1300 335 C1420 322 1520 335 1600 330 L1600 520 L0 520 Z" fill="#2f8564"/>
+
+  <!-- palm trees -->
+  <g transform="translate(1440 250)">
+    <path d="M0 140 C6 90 10 50 4 0" stroke="#8a5a2b" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <g fill="#1f7a4d">
+      <path d="M4 0 C-40 -20 -80 -5 -100 20 C-60 0 -30 0 4 6 Z"/>
+      <path d="M4 0 C40 -25 85 -15 105 10 C65 -5 35 0 4 6 Z"/>
+      <path d="M4 0 C-15 -40 -10 -70 10 -85 C5 -55 10 -30 8 2 Z"/>
+      <path d="M4 0 C30 -35 70 -45 95 -35 C60 -25 35 -12 6 4 Z"/>
+      <path d="M4 0 C-25 -35 -65 -45 -90 -32 C-55 -22 -30 -10 2 4 Z"/>
+    </g>
+  </g>
+  <g transform="translate(1330 285) scale(.75)">
+    <path d="M0 140 C6 90 10 50 4 0" stroke="#8a5a2b" stroke-width="10" fill="none" stroke-linecap="round"/>
+    <g fill="#25915a">
+      <path d="M4 0 C-40 -20 -80 -5 -100 20 C-60 0 -30 0 4 6 Z"/>
+      <path d="M4 0 C40 -25 85 -15 105 10 C65 -5 35 0 4 6 Z"/>
+      <path d="M4 0 C30 -35 70 -45 95 -35 C60 -25 35 -12 6 4 Z"/>
+      <path d="M4 0 C-25 -35 -65 -45 -90 -32 C-55 -22 -30 -10 2 4 Z"/>
+    </g>
+  </g>
+
+  <!-- lab bench -->
+  <rect x="0" y="430" width="1600" height="90" fill="url(#bench)"/>
+  <rect x="0" y="422" width="1600" height="12" fill="#14b8a6"/>
+
+  <!-- molecule model -->
+  <g transform="translate(760 330)" stroke="#334155" stroke-width="6" stroke-linecap="round">
+    <line x1="0" y1="40" x2="-45" y2="0"/><line x1="0" y1="40" x2="48" y2="8"/><line x1="0" y1="40" x2="5" y2="92"/>
+    <circle cx="0" cy="40" r="22" fill="#334155" stroke="none"/>
+    <circle cx="-45" cy="0" r="15" fill="#f8fafc" stroke="#cbd5e1" stroke-width="3"/>
+    <circle cx="48" cy="8" r="15" fill="#f8fafc" stroke="#cbd5e1" stroke-width="3"/>
+    <circle cx="5" cy="92" r="18" fill="#ef4444" stroke="none"/>
+  </g>
+
+  <!-- Erlenmeyer flask (orange) -->
+  <g transform="translate(900 250)">
+    <path d="M40 0 h40 v60 l55 110 q8 18 -12 18 h-126 q-20 0 -12 -18 l55 -110 z" fill="url(#glass)" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M18 115 h84 l26 52 q6 13 -9 13 h-118 q-15 0 -9 -13 z" fill="url(#glowO)"/>
+    <circle cx="58" cy="140" r="6" fill="#fff" opacity=".7"/><circle cx="75" cy="155" r="4" fill="#fff" opacity=".7"/>
+    <rect x="34" y="-10" width="52" height="14" rx="4" fill="#94a3b8"/>
+  </g>
+
+  <!-- round-bottom flask (purple) -->
+  <g transform="translate(1090 240)">
+    <rect x="44" y="0" width="32" height="80" fill="url(#glass)" stroke="#94a3b8" stroke-width="4"/>
+    <circle cx="60" cy="130" r="58" fill="url(#glass)" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M6 140 a54 54 0 0 0 108 0 z" fill="url(#glowP)"/>
+    <circle cx="45" cy="155" r="6" fill="#fff" opacity=".7"/><circle cx="70" cy="165" r="4" fill="#fff" opacity=".7"/>
+    <g fill="#c4b5fd" opacity=".8"><circle cx="66" cy="60" r="6"/><circle cx="54" cy="35" r="4"/><circle cx="64" cy="12" r="3"/></g>
+  </g>
+
+  <!-- beaker (teal) -->
+  <g transform="translate(1240 300)">
+    <path d="M0 0 h110 v115 q0 15 -15 15 h-80 q-15 0 -15 -15 z" fill="url(#glass)" stroke="#94a3b8" stroke-width="4"/>
+    <path d="M3 50 h104 v65 q0 12 -12 12 h-80 q-12 0 -12 -12 z" fill="url(#glowT)"/>
+    <g stroke="#64748b" stroke-width="3"><line x1="80" y1="30" x2="105" y2="30"/><line x1="90" y1="55" x2="105" y2="55"/><line x1="80" y1="80" x2="105" y2="80"/></g>
+  </g>
+
+  <!-- test tube rack -->
+  <g transform="translate(1390 330)">
+    <rect x="0" y="40" width="170" height="14" rx="4" fill="#b45309"/>
+    <rect x="0" y="86" width="170" height="14" rx="4" fill="#b45309"/>
+    <rect x="6" y="40" width="10" height="60" fill="#92400e"/><rect x="154" y="40" width="10" height="60" fill="#92400e"/>
+    <g stroke="#94a3b8" stroke-width="3">
+      <rect x="28" y="0" width="22" height="92" rx="11" fill="url(#glass)"/>
+      <rect x="64" y="10" width="22" height="82" rx="11" fill="url(#glass)"/>
+      <rect x="100" y="0" width="22" height="92" rx="11" fill="url(#glass)"/>
+      <rect x="136" y="15" width="22" height="77" rx="11" fill="url(#glass)"/>
+    </g>
+    <rect x="30" y="52" width="18" height="38" rx="9" fill="#f97316"/>
+    <rect x="66" y="58" width="18" height="32" rx="9" fill="#14b8a6"/>
+    <rect x="102" y="46" width="18" height="44" rx="9" fill="#7c3aed"/>
+    <rect x="138" y="62" width="18" height="28" rx="9" fill="#facc15"/>
+  </g>
+
+  <!-- Bunsen burner -->
+  <g transform="translate(640 330)">
+    <rect x="-30" y="85" width="60" height="12" rx="4" fill="#475569"/>
+    <rect x="-9" y="10" width="18" height="78" fill="#64748b"/>
+    <path d="M0 10 C-14 -12 -4 -30 0 -48 C6 -30 14 -12 0 10 Z" fill="#60a5fa"/>
+    <path d="M0 4 C-7 -8 -2 -18 0 -28 C3 -18 7 -8 0 4 Z" fill="#dbeafe"/>
+  </g>
+</svg>
