@@ -67,11 +67,16 @@ function leaveEvents(sub) {
 }
 
 // ------------------------------------------------------------------ shell
+function logoMark() {
+  const span = h("span", { class: "logo", "aria-hidden": "true" });
+  span.innerHTML = '<svg viewBox="0 0 40 40" width="34" height="34"><rect width="40" height="40" rx="8" fill="#2a8c94"/><path d="M20 8l10.4 6v12L20 32 9.6 26V14z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><circle cx="20" cy="20" r="4.2" fill="none" stroke="#fff" stroke-width="2"/></svg>';
+  return span;
+}
 function shell(...content) {
   if (cleanup) { try { cleanup(); } catch (e) {} cleanup = null; }
   const header = h("header", { class: "topbar" },
     h("div", { class: "brand" },
-      h("span", { class: "logo" }, "⚗️"),
+      logoMark(),
       h("div", {}, h("div", { class: "brand-title" }, SITE.title), h("div", { class: "brand-sub" }, SITE.school))),
     user ? h("div", { class: "who" },
       h("span", { class: "who-name" }, user.name + (user.role === "teacher" ? " · Teacher" : "")),
@@ -119,7 +124,7 @@ function showLogin() {
         await api.teacherSignUp(tName.value, tEmail.value, tPw.value);
       } else await api.teacherSignIn(tEmail.value, tPw.value);
     });
-  } }, h("h2", {}, "👩🏾‍🏫 Teacher"), nameRow,
+  } }, h("h2", {}, "Teacher sign in"), nameRow,
     h("label", {}, "Email", tEmail), h("label", {}, "Password", tPw), tBtn, toggle);
 
   const studentForm = h("form", { class: "card login-card", onsubmit: (e) => {
@@ -132,7 +137,7 @@ function showLogin() {
       if (!no) throw new Error("Username looks like CLASSCODE-NUMBER, e.g. K7Q2AB-03");
       await api.studentSignIn(u.slice(0, i), no, sPin.value);
     });
-  } }, h("h2", {}, "🧑🏾‍🎓 Student"),
+  } }, h("h2", {}, "Student sign in"),
     h("label", {}, "Username", sUser), h("label", {}, "Pass key", sPin), sBtn,
     h("p", { class: "muted small" }, "Your teacher gives you your username and pass key."));
 
@@ -145,12 +150,10 @@ function showLogin() {
 
   shell(h("section", { class: "banner" },
       h("div", { class: "banner-text" },
-        h("h1", {}, "Welcome to " + SITE.title),
-        h("p", { class: "lead" }, `Classwork, homework and tests — with ${SITE.tutorName} to help when you get stuck.`),
-        h("div", { class: "hero-avatar", id: "hero-avatar" }))),
+        h("p", { class: "eyebrow" }, "CSEC Chemistry · " + SITE.school),
+        h("h1", {}, SITE.title),
+        h("p", { class: "lead" }, `Classwork, homework and tests in one place, with ${SITE.tutorName} on hand to explain any question you get wrong.`))),
     demo, h("div", { class: "grid2" }, studentForm, teacherForm), err);
-  const av = new Avatar(document.getElementById("hero-avatar"));
-  av.say(`Hi! I'm ${SITE.tutorName}. Sign in and let's do some chemistry!`);
 }
 
 // ================================================================== TEACHER
@@ -216,7 +219,7 @@ async function showClass(classId) {
         h("h1", {}, cls.name),
         h("p", { class: "muted" }, "Class code ", h("strong", { class: "mono" }, cls.code), ` · ${active.length} active student${active.length === 1 ? "" : "s"}`)),
       h("div", { class: "row" },
-        h("button", { class: "btn secondary", onclick: () => printSlips(cls, active), disabled: !active.length }, "🖨 Print login slips"),
+        h("button", { class: "btn secondary", onclick: () => printSlips(cls, active), disabled: !active.length }, "Print login slips"),
         h("button", { class: "btn ghost", onclick: () => showGradebook(classId) }, "Gradebook"),
         h("button", { class: "btn ghost", onclick: async () => {
           const nn = prompt("Rename class", cls.name);
@@ -267,7 +270,7 @@ async function showClass(classId) {
 
 function printSlips(cls, students) {
   const sheet = h("div", { class: "slips" }, students.map(s => h("div", { class: "slip" },
-    h("div", { class: "slip-head" }, "⚗️ " + SITE.title + " — " + SITE.school),
+    h("div", { class: "slip-head" }, SITE.title + " — " + SITE.school),
     h("div", { class: "slip-name" }, s.name),
     h("div", { class: "muted small" }, cls.name),
     h("table", {}, h("tr", {}, h("td", {}, "Website"), h("td", { class: "mono" }, loginUrl())),
@@ -561,7 +564,7 @@ async function showSubmissions(aid) {
         h("button", { class: "btn secondary", disabled: !done.length, onclick: () => {
           const st = Object.fromEntries(students.map(s => [s.uid, s]));
           doPrint(done.sort((x, y) => (x.name || "").localeCompare(y.name || "")).map(sub => printSheet(a, key, sub, st[sub.uid])));
-        } }, "🖨 Print all marked tests"),
+        } }, "Print all marked tests"),
         h("button", { class: "btn ghost", onclick: () => {
           downloadCsv(`${a.title}.csv`, [["Student", "Class", "Status", "Score", "Out of", "%", "Minutes", "Times left screen"],
             ...students.map(s => { const sub = byUid[s.uid]; return [s.name, s.className, sub?.status || "not started", sub?.score ?? "", sub?.total ?? "", sub?.status === "submitted" ? pct(sub.score, sub.total) : "",
@@ -601,7 +604,7 @@ async function showReview(aid, sid) {
       h("div", {}, h("button", { class: "linkish", onclick: () => showSubmissions(aid) }, "← All results"),
         h("h1", {}, st.name), h("p", { class: "muted" }, `${a.title} · ${m.score} / ${m.total} (${pct(m.score, m.total)}%) · submitted ${fmtDateTime(sub.submittedAt)}`)),
       h("div", { class: "row" },
-        h("button", { class: "btn secondary", onclick: () => doPrint([printSheet(a, key, sub, st)]) }, "🖨 Print"),
+        h("button", { class: "btn secondary", onclick: () => doPrint([printSheet(a, key, sub, st)]) }, "Print"),
         h("button", { class: "btn", onclick: (e) => busy(e.target, async () => {
           const auto = markSubmission(a, key, { ...sub, manualMarks: {} });
           const mm = {};
@@ -727,7 +730,7 @@ async function showStudentHome() {
   const todo = list.filter(a => a.type !== "paper" && subs[a.id]?.status !== "submitted");
   const done = list.filter(a => !todo.includes(a));
   shell(h("section", { class: "hero small-hero" }, h("div", { class: "hero-avatar", id: "hero-avatar" }),
-      h("div", {}, h("h1", {}, `Hi, ${user.name.split(" ")[0]}!`), h("p", { class: "lead" }, todo.length ? `You have ${todo.length} thing${todo.length === 1 ? "" : "s"} to do.` : "You're all caught up. 🎉"))),
+      h("div", {}, h("h1", {}, `Hi, ${user.name.split(" ")[0]}!`), h("p", { class: "lead" }, todo.length ? `You have ${todo.length} thing${todo.length === 1 ? "" : "s"} to do.` : "You're all caught up."))),
     h("h2", {}, "To do"), todo.length ? todo.map(item) : h("p", { class: "empty" }, "Nothing to do right now."),
     done.length ? [h("h2", {}, "Done"), done.map(item)] : null);
   const av = new Avatar(document.getElementById("hero-avatar"));
@@ -986,7 +989,7 @@ async function showResults(aid) {
     history.push({ role: "tutor", text });
     av.say(text, { allowFollowUp: true });
   };
-  av.say(wrong === 0 ? "Perfect score! Brilliant work. 🎉" : `You got ${a.questions.length - wrong} of ${a.questions.length} fully right. Click “Ask ${SITE.tutorName} why” on any question you missed and I'll explain it step by step.`);
+  av.say(wrong === 0 ? "Perfect score! Brilliant work." : `You got ${a.questions.length - wrong} of ${a.questions.length} fully right. Click “Ask ${SITE.tutorName} why” on any question you missed and I'll explain it step by step.`);
 }
 
 // ------------------------------------------------------------------ start
