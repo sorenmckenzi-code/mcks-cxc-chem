@@ -330,3 +330,11 @@ details summary { cursor: pointer; color: var(--brand); font-weight: 600; margin
 .img-slot { max-width: 420px; margin-bottom: .6rem; }
 a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .editor input[type=file] { display: block; margin: .2rem 0; }
+/* phones: menu wraps onto rows of buttons so every section is visible */
+@media (max-width: 700px) {
+  .tabs { flex-wrap: wrap; overflow: visible; border-bottom: 0; gap: .35rem; }
+  .tab { flex: 1 1 calc(33% - .35rem); text-align: center; padding: .55rem .4rem; border: 1.5px solid var(--line); border-radius: 10px; margin: 0; font-size: .88rem; background: #fff; white-space: normal; line-height: 1.2; }
+  .tab.active { background: var(--brand); color: #fff; border-color: var(--brand); }
+  .editor-actions { padding: .5rem 0; gap: .4rem; position: static; border-top: 0; }
+  .editor-actions .muted { flex-basis: 100%; order: 5; }
+}

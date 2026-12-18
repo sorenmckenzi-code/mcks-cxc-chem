@@ -110,7 +110,12 @@ function tabs(active) {
 const learnCtx = () => ({ api, user, openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
   openCustom: (id) => showCustom(id), editLesson: (id, topic) => showLessonEditor(id, topic), lessonsChanged: () => learnMod?.lessonsChanged() });
 let learnMod = null;
-async function learn(tab) { const box = h("div", {}, h("p", { class: "muted" }, "Loading…")); shell(tabs(tab), box); learnMod = learnMod || await import("./learn.js"); box.replaceChildren(); return box; }
+async function learn(tab) {
+  const box = h("div", {}, h("p", { class: "muted" }, "Loading…")); shell(tabs(tab), box);
+  try { learnMod = learnMod || await import("./learn.js"); }
+  catch (e) { box.replaceChildren(h("div", { class: "card" }, h("p", {}, "Couldn't load this page — check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); throw e; }
+  box.replaceChildren(); return box;
+}
 async function showLessons() { const box = await learn("lessons"); learnMod.renderLessonList(box, learnCtx()); }
 async function showLesson(id, at) { const box = await learn("lessons"); learnMod.renderLesson(box, id, learnCtx()); if (at) setTimeout(() => document.getElementById(at)?.scrollIntoView(), 50); }
 async function showTeacher(opts = {}) { const box = await learn("teacher"); learnMod.renderTeacher(box, learnCtx(), opts); }
@@ -1026,6 +1031,8 @@ async function start() {
   }
   api.onAuth(async (u) => {
     user = u;
+    learnMod?.lessonsChanged(); // never show one person's lesson list to the next person on this device
+    if (u) setTimeout(() => { import("./learn.js").then(m => { learnMod = learnMod || m; }).catch(() => {}); }, 1500);
     try {
       if (!u) return showLogin();
       if (u.role === "teacher") return showClasses();
