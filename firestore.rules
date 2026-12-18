@@ -1,0 +1,103 @@
+rules_version = '2';
+// Security rules for the Chemistry Class site.
+// Paste this whole file into Firebase console → Firestore Database → Rules → Publish.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // >>> EDIT THIS: the email address(es) allowed to create TEACHER accounts (lower case). <<<
+    function teacherEmails() { return ['TEACHER_EMAIL_HERE']; }
+
+    function signedIn() { return request.auth != null; }
+    function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
+    function me() { return get(myPath()).data; }
+    function isTeacher() { return signedIn() && exists(myPath()) && me().role == 'teacher'; }
+    // Graduated students are locked out of everything except reading their own user record.
+    function isStudent() { return signedIn() && exists(myPath()) && me().role == 'student' && me().status == 'active'; }
+    function assignment(aid) { return get(/databases/$(database)/documents/assignments/$(aid)).data; }
+    function studentMayReadKey(aid) {
+      let subPath = /databases/$(database)/documents/submissions/$(aid + '_' + request.auth.uid);
+      let a = assignment(aid);
+      return isStudent() && exists(subPath) && get(subPath).data.status == 'submitted'
+        && a.settings.showAnswers != false
+        && (a.type != 'test' || a.resultsReleased == true);
+    }
+
+    // ---------- people ----------
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+      allow create: if signedIn() && (
+          (request.auth.uid == uid && request.resource.data.role == 'teacher'
+            && request.auth.token.email.lower() in teacherEmails())
+        || (isTeacher() && request.resource.data.role == 'student'
+            && request.resource.data.teacherUid == request.auth.uid));
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid && request.resource.data.role == 'student';
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- classes ----------
+    match /classes/{cid} {
+      allow read, delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- work & tests (questions only — no answers here) ----------
+    match /assignments/{aid} {
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- answer keys: students can only see them AFTER submitting
+    //            (and for tests, only after the teacher releases results) ----------
+    match /keys/{aid} {
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid || studentMayReadKey(aid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- students' answers ----------
+    match /submissions/{sid} {
+      // A student may look up their own (id = assignmentId_studentUid)
+      allow get: if isStudent() && sid.split('_')[1] == request.auth.uid;
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+
+      // Student starts work: server sets the start time; students can never write scores.
+      allow create: if isStudent()
+        && sid == request.resource.data.aid + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'in_progress'
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.classId == me().classId
+        && request.resource.data.teacherUid == me().teacherUid
+        && assignment(request.resource.data.aid).published == true
+        && me().classId in assignment(request.resource.data.aid).classIds
+        && !request.resource.data.keys().hasAny(['score', 'marks', 'total', 'manualMarks', 'markedAt', 'manual', 'submittedAt']);
+
+      // Teacher types a paper-test score
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid
+        && request.resource.data.manual == true
+        && assignment(request.resource.data.aid).teacherUid == request.auth.uid;
+
+      // Student saves answers / submits once. After submitting, nothing can change.
+      allow update: if isStudent() && resource.data.uid == request.auth.uid
+        && resource.data.status == 'in_progress'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'events', 'status', 'submittedAt', 'lastSaved'])
+        && (request.resource.data.status == 'in_progress'
+            || (request.resource.data.status == 'submitted' && request.resource.data.submittedAt == request.time));
+
+      // Teacher marks, adjusts marks, or allows a retake
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,231 @@
+// DEMO MODE backend: stores everything in this browser only (localStorage).
+// Same functions as backend-firebase.js, so the app works identically.
+import { SAMPLE_QUIZ } from "./sample-quiz.js";
+
+const KEY = "chemclass-demo-v1";
+let memory = null;
+
+function load() {
+  if (memory) return memory;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) memory = JSON.parse(raw);
+  } catch (e) { /* storage unavailable: keep in memory */ }
+  if (!memory) memory = seed();
+  return memory;
+}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch (e) { /* ignore */ }
+}
+const uid = () => Math.random().toString(36).slice(2, 12);
+const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
+const err = (msg) => { throw new Error(msg); };
+
+function seed() {
+  const now = Date.now();
+  const db = { users: {}, classes: {}, assignments: {}, keys: {}, submissions: {}, session: null };
+  db.users.t1 = { uid: "t1", role: "teacher", name: "Demo Teacher", email: "teacher@demo" };
+  db.classes.c1 = { id: "c1", teacherUid: "t1", name: "Grade 10 Chemistry (10A)", code: "DEMO10", nextNo: 4, archived: false, createdAt: now };
+  const names = ["Aaliyah Brown", "Jordan Campbell", "Tia Williams"];
+  names.forEach((n, i) => {
+    const id = "st" + (i + 1);
+    db.users[id] = { uid: id, role: "student", name: n, classId: "c1", teacherUid: "t1",
+      studentNo: i + 1, pin: String(111111 * (i + 1)).slice(0, 6), status: "active" };
+  });
+  db.assignments.a1 = {
+    id: "a1", teacherUid: "t1", classIds: ["c1"], title: SAMPLE_QUIZ.title, type: "homework",
+    questions: clone(SAMPLE_QUIZ.questions), published: true, resultsReleased: true,
+    settings: { timeLimitMin: 0, shuffleQuestions: false, shuffleOptions: false, tutor: true, showAnswers: true },
+    dueDate: "", createdAt: now - 86400000,
+  };
+  db.keys.a1 = { teacherUid: "t1", answers: clone(SAMPLE_QUIZ.answers) };
+  const testQs = SAMPLE_QUIZ.questions.filter(q => ["s1", "s3", "s7", "s8", "s11"].includes(q.id));
+  db.assignments.a2 = {
+    id: "a2", teacherUid: "t1", classIds: ["c1"], title: "Unit Test 1 — Atomic Structure", type: "test",
+    questions: clone(testQs), published: true, resultsReleased: false,
+    settings: { timeLimitMin: 15, shuffleQuestions: true, shuffleOptions: true, tutor: false, showAnswers: true },
+    dueDate: "", createdAt: now,
+  };
+  db.keys.a2 = { teacherUid: "t1", answers: Object.fromEntries(testQs.map(q => [q.id, clone(SAMPLE_QUIZ.answers[q.id])])) };
+  // One finished homework so the gradebook has something in it
+  db.submissions["a1_st2"] = {
+    id: "a1_st2", aid: "a1", uid: "st2", teacherUid: "t1", classId: "c1", name: "Jordan Campbell",
+    status: "submitted", startedAt: now - 3600000, submittedAt: now - 3000000, events: [],
+    answers: { s1: 1, s2: 2, s3: 1, s4: 0, s5: "ionic bond", s6: "2+", s7: "44", s8: "0.5", s9: "50", s10: "48", s11: 0 },
+  };
+  return db;
+}
+
+let authCb = null;
+function emitAuth() {
+  const db = load();
+  const u = db.session ? db.users[db.session] : null;
+  authCb && authCb(u ? clone(u) : null);
+}
+function me() {
+  const db = load();
+  const u = db.session && db.users[db.session];
+  if (!u) err("Not signed in.");
+  return u;
+}
+function teacher() {
+  const u = me();
+  if (u.role !== "teacher") err("Teachers only.");
+  return u;
+}
+
+export const api = {
+  mode: "demo",
+  tutorAvailable: false,
+
+  onAuth(cb) { authCb = cb; setTimeout(emitAuth, 0); },
+  async demoLogin(role) {
+    const db = load();
+    db.session = role === "teacher" ? "t1" : "st1";
+    save(); emitAuth();
+  },
+  async resetDemo() { memory = seed(); save(); emitAuth(); },
+  async teacherSignIn() { return this.demoLogin("teacher"); },
+  async teacherSignUp() { return this.demoLogin("teacher"); },
+  async studentSignIn(code, no, pin) {
+    const db = load();
+    const cls = Object.values(db.classes).find(c => c.code.toUpperCase() === String(code).trim().toUpperCase());
+    const u = cls && Object.values(db.users).find(x => x.classId === cls.id && String(x.studentNo) === String(no).trim());
+    if (!u || u.pin !== String(pin).trim()) err("Class code, student number or PIN is wrong.");
+    if (u.status === "graduated") err("This account has been closed (graduated).");
+    db.session = u.uid; save(); emitAuth();
+  },
+  async signOut() { const db = load(); db.session = null; save(); emitAuth(); },
+
+  // ---------- classes & students ----------
+  async listClasses() {
+    const t = teacher();
+    return clone(Object.values(load().classes).filter(c => c.teacherUid === t.uid)
+      .sort((a, b) => a.name.localeCompare(b.name)));
+  },
+  async createClass(name) {
+    const t = teacher(), db = load();
+    const id = uid();
+    let code;
+    do { code = Math.random().toString(36).slice(2, 8).toUpperCase(); }
+    while (Object.values(db.classes).some(c => c.code === code));
+    db.classes[id] = { id, teacherUid: t.uid, name, code, nextNo: 1, archived: false, createdAt: Date.now() };
+    save(); return clone(db.classes[id]);
+  },
+  async updateClass(id, patch) {
+    teacher(); const db = load();
+    Object.assign(db.classes[id], patch); save();
+  },
+  async deleteClass(id) {
+    teacher(); const db = load();
+    delete db.classes[id]; save();
+  },
+  async listStudents(classId) {
+    const t = teacher();
+    return clone(Object.values(load().users)
+      .filter(u => u.role === "student" && u.teacherUid === t.uid && u.classId === classId)
+      .sort((a, b) => a.studentNo - b.studentNo));
+  },
+  async addStudents(classId, names) {
+    const t = teacher(), db = load();
+    const cls = db.classes[classId];
+    const out = [];
+    for (const name of names) {
+      const id = uid();
+      const pin = String(Math.floor(100000 + Math.random() * 900000));
+      const no = cls.nextNo++;
+      db.users[id] = { uid: id, role: "student", name, classId, teacherUid: t.uid, studentNo: no, pin, status: "active" };
+      out.push(clone(db.users[id]));
+    }
+    save(); return out;
+  },
+  async updateStudent(id, patch) {
+    teacher(); const db = load();
+    Object.assign(db.users[id], patch); save();
+  },
+  async removeStudent(id) {
+    teacher(); const db = load();
+    for (const [sid, s] of Object.entries(db.submissions)) if (s.uid === id) delete db.submissions[sid];
+    delete db.users[id]; save();
+  },
+
+  // ---------- assignments ----------
+  async listAssignments() {
+    const u = me(), db = load();
+    let list = Object.values(db.assignments);
+    if (u.role === "teacher") list = list.filter(a => a.teacherUid === u.uid);
+    else list = list.filter(a => a.published && a.teacherUid === u.teacherUid && a.classIds.includes(u.classId));
+    return clone(list.sort((a, b) => b.createdAt - a.createdAt));
+  },
+  async getAssignment(id) { me(); return clone(load().assignments[id]) || null; },
+  async saveAssignment(a, key) {
+    const t = teacher(), db = load();
+    const id = a.id || uid();
+    db.assignments[id] = { ...clone(a), id, teacherUid: t.uid, createdAt: a.createdAt || Date.now() };
+    if (key) db.keys[id] = { teacherUid: t.uid, answers: clone(key) };
+    save(); return id;
+  },
+  async updateAssignment(id, patch) { teacher(); Object.assign(load().assignments[id], clone(patch)); save(); },
+  async deleteAssignment(id) {
+    teacher(); const db = load();
+    delete db.assignments[id]; delete db.keys[id];
+    for (const sid of Object.keys(db.submissions)) if (db.submissions[sid].aid === id) delete db.submissions[sid];
+    save();
+  },
+  async getKey(id) {
+    const u = me(), db = load();
+    const a = db.assignments[id], k = db.keys[id];
+    if (!a || !k) return null;
+    if (u.role === "teacher") return clone(k);
+    const s = db.submissions[id + "_" + u.uid];
+    const allowed = s && s.status === "submitted" && a.settings?.showAnswers !== false &&
+      (a.type !== "test" || a.resultsReleased);
+    return allowed ? clone(k) : null;
+  },
+
+  // ---------- submissions ----------
+  async listSubmissions(aid) {
+    const t = teacher();
+    return clone(Object.values(load().submissions).filter(s => s.aid === aid && s.teacherUid === t.uid));
+  },
+  async listSubmissionsForClass(classId) {
+    const t = teacher();
+    return clone(Object.values(load().submissions).filter(s => s.classId === classId && s.teacherUid === t.uid));
+  },
+  async updateSubmission(sid, patch) { teacher(); Object.assign(load().submissions[sid], clone(patch)); save(); },
+  async deleteSubmission(sid) { teacher(); delete load().submissions[sid]; save(); },
+  async setManualScore(a, student, score) {
+    const t = teacher(), db = load();
+    const sid = a.id + "_" + student.uid;
+    db.submissions[sid] = { ...(db.submissions[sid] || {}), id: sid, aid: a.id, uid: student.uid, teacherUid: t.uid,
+      classId: student.classId, name: student.name, status: "submitted", manual: true,
+      score: Number(score), total: Number(a.totalMarks) || 0, submittedAt: Date.now(), answers: {} };
+    save();
+  },
+  async getMySubmission(aid) { const u = me(); return clone(load().submissions[aid + "_" + u.uid]) || null; },
+  async startSubmission(a, order) {
+    const u = me(), db = load();
+    const sid = a.id + "_" + u.uid;
+    if (db.submissions[sid]) return clone(db.submissions[sid]);
+    db.submissions[sid] = { id: sid, aid: a.id, uid: u.uid, teacherUid: a.teacherUid, classId: u.classId,
+      name: u.name, status: "in_progress", startedAt: Date.now(), answers: {}, events: [], order };
+    save(); return clone(db.submissions[sid]);
+  },
+  async saveMyAnswers(aid, answers, events) {
+    const u = me(), s = load().submissions[aid + "_" + u.uid];
+    if (!s || s.status !== "in_progress") return;
+    s.answers = clone(answers);
+    if (events) s.events = clone(events).slice(-200);
+    save();
+  },
+  async submitMine(aid, answers, events) {
+    const u = me(), s = load().submissions[aid + "_" + u.uid];
+    if (!s || s.status !== "in_progress") return;
+    s.answers = clone(answers);
+    if (events) s.events = clone(events).slice(-200);
+    s.status = "submitted"; s.submittedAt = Date.now();
+    save();
+  },
+
+  async askTutor() { err("No AI connected in demo mode."); },
+};

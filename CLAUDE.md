@@ -1,0 +1,25 @@
+# Notes for Claude — MCKS CXC Chem website
+
+Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for changes in plain words; do the whole job, test it, push, and report in plain language.
+
+## How it is built
+- Plain HTML/CSS/JavaScript modules in `public/` — no build step, no frameworks.
+- `public/js/app.js` — all screens (login, teacher: classes / work & tests / gradebook / marking / printing; student: dashboard / taking work / results).
+- `public/js/backend-firebase.js` — live data (Firebase Auth + Firestore, SDK 10.12.2 from gstatic CDN). `backend-demo.js` — same API on localStorage, used when `firebaseConfig` is null (handy for local testing).
+- `public/js/marking.js` — auto-marking rules. `avatar.js` — Prof. Atom. `sample-quiz.js` — starter CSEC quiz.
+- Firebase project: `mcks-cxc-chem` (Spark/free plan). Teacher account: the owner's Gmail (it is set in the live Firestore rules in the Firebase console; in this public copy it is replaced by TEACHER_EMAIL_HERE — put the real address back only when pasting rules into Firebase).
+- Students log in with username `CLASSCODE-NN` + 6-digit pass key (Firebase email `code-n@students.chemclass.app`).
+
+## Deploying
+- GitHub Pages serves `public/` via `.github/workflows/pages.yml` and redeploys on every push to `main`. Live: https://sorenmckenzi-code.github.io/mcks-cxc-chem/
+- Push with: `git -c push.negotiate=true push origin main`.
+- If you change data shapes or permissions, also update `firestore.rules` and tell the teacher it must be republished in Firebase (or republish it yourself through the Firebase console if a browser is available).
+
+## Testing before pushing
+- Syntax-check every changed JS file as an ES module (`cp f.js /tmp/x.mjs && node --check /tmp/x.mjs`).
+- To click through in a browser, temporarily serve `public/` with `firebaseConfig = null` (demo mode) — never commit that change.
+
+## Adding features
+- New teacher tool or student activity (e.g. a simulator): put it in its own file `public/js/<feature>.js`, export a `render(container, ctx)` function, and link it from the relevant screen in `app.js`. Keep it self-contained, mobile-friendly, and in the site's existing style (`css/style.css` variables).
+- Keep everything free-tier friendly; no paid services without asking.
+- Never put student names into anything sent to an AI service.
