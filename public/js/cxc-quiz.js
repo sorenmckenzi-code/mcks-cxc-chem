@@ -123,7 +123,7 @@ export function openQuizBuilder(ctx) {
     if (!ctx.tutorAvailable) return h("p", { class: "muted" }, "The AI helper isn't connected on this copy of the site (demo mode). Use the question bank instead.");
     const topicName = ai.topic === "other" ? ai.custom : TOPIC_TITLE[ai.topic];
     return h("div", {},
-      h("p", { class: "muted small" }, "Prof. Atom writes brand-new CSEC-style multiple-choice questions. Read each one before adding — you can edit anything afterwards in the normal editor. Uses the free daily AI allowance."),
+      h("p", { class: "muted small" }, "Prof. Atom writes brand-new CSEC-style multiple-choice questions. The free AI does make chemistry mistakes, so check every question and its answer before adding (untick any that are wrong) — you can also edit them afterwards in the normal editor. Uses the free daily AI allowance."),
       h("div", { class: "row wrap" },
         h("label", {}, "Topic", h("select", { onchange: (e) => { ai.topic = e.target.value; draw(); } },
           TOPICS.map(t => h("option", { value: t.id, selected: ai.topic === t.id }, `${t.id.slice(1)}. ${t.title}`)),
