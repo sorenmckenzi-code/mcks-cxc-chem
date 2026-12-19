@@ -374,9 +374,9 @@ async function showClass(classId) {
             toast("Graduated students deleted", "good"); showClass(classId);
           });
         } }, `2. Download grades & delete graduated (${grads.length})`),
-        cls.archived && !students.length ? h("button", { class: "btn danger", onclick: async () => {
-          if (confirm("Delete this empty class?")) { await api.deleteClass(classId); showClasses(); }
-        } }, "Delete empty class") : null,
+        !students.length ? h("button", { class: "btn danger", onclick: async (e) => {
+          if (confirm(`Delete the class "${cls.name}"? It has no students, so nothing else is lost.`)) busy(e.target, async () => { await api.deleteClass(classId); toast("Class deleted", "good"); showClasses(); });
+        } }, "Delete this class") : null,
         cls.archived ? h("button", { class: "btn ghost", onclick: async () => { await api.updateClass(classId, { archived: false }); showClass(classId); } }, "Un-archive class") : null)));
 }
 

@@ -28,7 +28,7 @@ const TEACHER = [
     "Open Classes & students.",
     "Type a class name (for example Grade 10 Chemistry 10A) and click Create class.",
     "The class gets its own code. Students' usernames start with it.",
-  ], ["The class belongs to the subject that's chosen at the top of the page."]],
+  ], ["The class belongs to the subject that's chosen at the top of the page.", "You can also make a class straight from Work & tests or the Gradebook if you haven't made one yet.", "Made a class by mistake? Open it and click Delete this class (only while it has no students)."]],
   ["Add students and give them their logins", "Students don't need an email address.", [
     "Open the class.",
     "Type or paste the students' names, one name per line.",
