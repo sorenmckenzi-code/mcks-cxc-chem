@@ -72,9 +72,12 @@ async function findPhoto(q) {
   if (!key) return null;
   if (!photoCache.has(key)) photoCache.set(key, (async () => {
     try {
-      const url = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=5&gsrsearch=${encodeURIComponent("filetype:bitmap " + key)}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`;
+      const url = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent("filetype:bitmap " + key)}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`;
       const d = await fetch(url).then(r => r.json());
-      const p = Object.values(d.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).find(x => x.imageinfo?.[0]?.thumburl);
+      // prefer a file whose name actually mentions the topic (search results can be loosely related)
+      const words = key.split(/\s+/).filter(w => w.length > 3 && !STOP.has(w));
+      const pages = Object.values(d.query?.pages || {}).sort((a, b) => (a.index || 0) - (b.index || 0)).filter(x => x.imageinfo?.[0]?.thumburl);
+      const p = pages.find(x => words.some(w => x.title.toLowerCase().includes(w.replace(/s$/, "")))) || (words.length ? null : pages[0]);
       if (!p) return null;
       const ii = p.imageinfo[0], m = ii.extmetadata || {};
       const strip = (s) => String(s || "").replace(/<[^>]+>/g, "").trim();
