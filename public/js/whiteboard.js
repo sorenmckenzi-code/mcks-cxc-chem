@@ -378,12 +378,14 @@ export function createPlayer(container, script, opts = {}) {
   return { start, stop: () => { run.alive = false; try { speechSynthesis.cancel(); } catch (e) {} } };
 }
 
+// demonstration names that are sometimes written as diagrams (only demos can draw these)
+const DEMO_KINDS = /^(wave|circuit|lens|reflection|refraction|magnet|pendulum|orbit|cell|cycle|flow|graph|bar|diffusion)\b/;
 /** Accepts the AI's JSON (or a teacher's simple text) and returns a clean script. */
 export function cleanScript(x) {
   const ok = new Set(["title", "text", "equation", "list", "icon", "arrow", "photo", "diagram", "demo"]);
   const scenes = (Array.isArray(x?.scenes) ? x.scenes : []).slice(0, 14).map(s => ({
     say: String(s?.say || "").slice(0, 500),
-    draw: (Array.isArray(s?.draw) ? s.draw : []).filter(d => ok.has(d?.t)).slice(0, 6).map(d => ({ t: d.t, v: d.t === "list" ? (Array.isArray(d.v) ? d.v : [d.v]).map(v => String(v).slice(0, 80)).slice(0, 4) : String(d.v ?? "").slice(0, 120) })),
+    draw: (Array.isArray(s?.draw) ? s.draw : []).filter(d => ok.has(d?.t)).slice(0, 6).map(d => ({ t: d.t === "diagram" && DEMO_KINDS.test(String(d.v)) ? "demo" : d.t, v: d.t === "list" ? (Array.isArray(d.v) ? d.v : [d.v]).map(v => String(v).slice(0, 80)).slice(0, 4) : String(d.v ?? "").slice(0, 120) })),
   })).filter(s => s.say || s.draw.length);
   if (!scenes.length) return null;
   const out = { title: String(x.title || "Whiteboard lesson").slice(0, 80), scenes };
