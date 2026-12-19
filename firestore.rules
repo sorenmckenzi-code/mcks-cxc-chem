@@ -4,8 +4,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // >>> EDIT THIS: the email address(es) allowed to create TEACHER accounts (lower case). <<<
+    // >>> EDIT THIS: the site owner's email (lower case). The owner is a teacher straight away and approves everyone else. <<<
     function teacherEmails() { return ['TEACHER_EMAIL_HERE']; }
+    function isAdmin() { return request.auth != null && request.auth.token.email != null && request.auth.token.email.lower() in teacherEmails(); }
 
     function signedIn() { return request.auth != null; }
     function myPath() { return /databases/$(database)/documents/users/$(request.auth.uid); }
@@ -26,13 +27,28 @@ service cloud.firestore {
     match /users/{uid} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+      // the owner can list teachers (to approve new ones)
+      allow read: if isAdmin() && resource.data.role in ['pending', 'teacher', 'rejected'];
       allow create: if signedIn() && (
-          (request.auth.uid == uid && request.resource.data.role == 'teacher'
-            && request.auth.token.email.lower() in teacherEmails())
+          // the owner: a teacher (and admin) straight away
+          (request.auth.uid == uid && request.resource.data.role == 'teacher' && isAdmin())
+          // any other new teacher: waits for approval, and can't make themselves admin
+        || (request.auth.uid == uid && request.resource.data.role == 'pending'
+            && !request.resource.data.keys().hasAny(['admin', 'teacherUid', 'classId'])
+            && !request.auth.token.email.lower().matches('.*@students[.]chemclass[.]app'))
         || (isTeacher() && request.resource.data.role == 'student'
             && request.resource.data.teacherUid == request.auth.uid));
+      // a teacher updates their students
       allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
         && request.resource.data.teacherUid == request.auth.uid && request.resource.data.role == 'student';
+      // a teacher (or waiting teacher) changes their own name / subjects; the owner may mark themselves admin
+      allow update: if signedIn() && request.auth.uid == uid && resource.data.role in ['teacher', 'pending']
+        && (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'subjects'])
+            || (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admin'])));
+      // the owner approves / rejects / removes teachers
+      allow update: if isAdmin() && resource.data.role in ['pending', 'teacher', 'rejected']
+        && request.resource.data.role in ['pending', 'teacher', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'approvedAt']);
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
 
@@ -79,6 +95,24 @@ service cloud.firestore {
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid
         && request.resource.data.data is string && request.resource.data.data.size() < 950000;
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- past CXC papers (only the teacher's own students can read them) ----------
+    match /papers/{pid} {
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- error log: anyone signed in can add one; only the owner reads / clears ----------
+    match /errors/{eid} {
+      allow create: if signedIn() && request.resource.data.keys().hasOnly(['uid', 'role', 'msg', 'stack', 'page', 'ua', 'at'])
+        && request.resource.data.msg is string && request.resource.data.msg.size() <= 500
+        && request.resource.data.stack is string && request.resource.data.stack.size() <= 1500;
+      allow read, delete: if isAdmin();
     }
 
     // ---------- "teach until I understand" progress (id = assignmentId_studentUid) ----------

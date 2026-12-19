@@ -1,22 +1,10 @@
 // CXC quiz builder for teachers: build a CSEC Paper 01-style quiz from the question bank,
 // or have the AI write new questions on any topic for the teacher to review.
 import { BANK, pickQuestions, shuffleOptions } from "./bank.js";
+import { SUBJECT, topicsFor, TOPIC_INDEX } from "./subjects.js";
 
-export const TOPICS = [
-  ["C01", "States of Matter", "Principles"], ["C02", "Atomic Structure", "Principles"], ["C03", "Relative Masses of Atoms and Molecules", "Principles"],
-  ["C04", "Elements, Compounds and Equations", "Principles"], ["C05", "The Mole Concept", "Principles"], ["C06", "Solutions and Volumetric Analysis", "Principles"],
-  ["C07", "Chemical Bonding", "Principles"], ["C08", "Mixtures and Separations", "Principles"], ["C09", "The Periodic Table", "Principles"],
-  ["C10", "Acids, Bases and Salts", "Principles"], ["C11", "Redox Reactions", "Principles"], ["C12", "Electrochemistry", "Principles"],
-  ["C13", "Energy Changes (Enthalpy)", "Principles"], ["C14", "Rates of Reaction", "Principles"],
-  ["C15", "Hydrocarbons: Alkanes and Alkenes", "Organic"], ["C16", "Alcohols, Acids and Esters", "Organic"], ["C17", "Crude Oil and Fuels", "Organic"],
-  ["C18", "Polymers and Large Molecules", "Organic"],
-  ["C19", "Metals and Their Reactivity", "Inorganic"], ["C20", "Extraction and Uses of Metals", "Inorganic"], ["C21", "Qualitative Analysis", "Inorganic"],
-  ["C22", "Non-metals", "Inorganic"],
-  ["C23", "Conservation of Materials in the Environment", "Everyday chemistry"], ["C24", "The Chemistry of Cooking", "Everyday chemistry"],
-  ["C25", "Food Preservation", "Everyday chemistry"], ["C26", "Pollution and Water", "Everyday chemistry"], ["C27", "Cleaning Agents", "Everyday chemistry"],
-  ["C28", "Chemistry in the Home: Glass, Clay, Cement and Fibres", "Everyday chemistry"], ["C29", "The Chemistry of Gardening", "Everyday chemistry"],
-].map(([id, title, unit]) => ({ id, title, unit }));
-export const TOPIC_TITLE = Object.fromEntries(TOPICS.map(t => [t.id, t.title]));
+export const TOPICS = SUBJECT.chemistry.topics;
+export const TOPIC_TITLE = Object.fromEntries(Object.values(TOPIC_INDEX).map(t => [t.id, t.title]));
 const UNIT_LABEL = { "Principles": "Section A · Principles of Chemistry", "Organic": "Section B · Organic Chemistry", "Inorganic": "Section B · Inorganic Chemistry", "Everyday chemistry": "Section C · Chemistry in Everyday Life" };
 export const PROFILE_LABEL = { KC: "Knowledge & comprehension", UK: "Use of knowledge" };
 export const MIN_PER_ITEM = 1.25; // CSEC Paper 01: 60 items in 1 h 15 min
@@ -72,8 +60,12 @@ export function parseAiQuestions(text) {
  */
 export function openQuizBuilder(ctx) {
   const chosen = new Set();
-  let count = 20, timing = true, tab = "bank";
-  let ai = { topic: "C05", custom: "", count: 5, notes: "", items: [], busy: false };
+  const subject = ctx.subject || "chemistry", subjTopics = topicsFor(subject);
+  const hasBank = subject === "chemistry";
+  let count = 20, timing = true, tab = hasBank ? "bank" : "papers";
+  let ai = { topic: subjTopics[0]?.id || "other", custom: "", count: 5, notes: "", items: [], busy: false };
+  let papers = null, paperPick = new Set(), paperTopics = new Set();
+  const loadPapers = () => { papers = []; ctx.api.listPapers().then(l => { papers = l; draw(); }).catch(() => { papers = []; draw(); }); };
   const overlay = h("div", { class: "overlay cxcq-overlay", onclick: (e) => { if (e.target === overlay) close(); } });
   const box = h("div", { class: "cxcq", role: "dialog", "aria-label": "Build a CXC quiz" });
   overlay.append(box);
@@ -126,7 +118,7 @@ export function openQuizBuilder(ctx) {
       h("p", { class: "muted small" }, "Prof. Atom writes brand-new CSEC-style multiple-choice questions. The free AI does make chemistry mistakes, so check every question and its answer before adding (untick any that are wrong) — you can also edit them afterwards in the normal editor. Uses the free daily AI allowance."),
       h("div", { class: "row wrap" },
         h("label", {}, "Topic", h("select", { onchange: (e) => { ai.topic = e.target.value; draw(); } },
-          TOPICS.map(t => h("option", { value: t.id, selected: ai.topic === t.id }, `${t.id.slice(1)}. ${t.title}`)),
+          subjTopics.map(t => h("option", { value: t.id, selected: ai.topic === t.id }, `${t.n}. ${t.title}`)),
           h("option", { value: "other", selected: ai.topic === "other" }, "Something else…"))),
         ai.topic === "other" ? h("label", {}, "Type the topic", h("input", { type: "text", value: ai.custom, placeholder: "e.g. Hard water and soapless detergents", oninput: (e) => { ai.custom = e.target.value; } })) : null,
         h("label", {}, "How many", h("select", { onchange: (e) => { ai.count = Number(e.target.value); } }, [3, 5, 10].map(v => h("option", { value: v, selected: v === ai.count }, String(v)))))),
@@ -136,7 +128,7 @@ export function openQuizBuilder(ctx) {
           if (!topicName?.trim()) return ctx.toast("Type a topic first", "bad");
           ai.busy = true; draw();
           try {
-            const text = await ctx.api.askTutor({ mode: "genquiz", subject: "Chemistry", topic: topicName, count: ai.count, notes: ai.notes });
+            const text = await ctx.api.askTutor({ mode: "genquiz", subject: ctx.subjectName || "Chemistry", topic: topicName, count: ai.count, notes: ai.notes });
             const got = parseAiQuestions(text);
             if (!got.length) ctx.toast("Prof. Atom's answer didn't come out right. Try again.", "bad");
             ai.items = ai.items.concat(got.map(x => ({ ...x, keep: true })));
@@ -158,13 +150,37 @@ export function openQuizBuilder(ctx) {
           } }, `Add ${ai.items.filter(x => x.keep).length} questions`))) : null);
   };
 
+  const papersTab = () => {
+    if (papers === null) { loadPapers(); return h("p", { class: "muted" }, "Loading your past papers…"); }
+    const mcqs = papers.flatMap(p => (p.questions || []).filter(q => q.type === "mcq" && Number.isInteger(q.answer) && q.options?.length >= 2).map(q => ({ ...q, paper: p })));
+    if (!mcqs.length) return h("div", {}, h("p", {}, "No multiple-choice questions with answers in your past papers yet."),
+      h("p", { class: "muted small" }, "Add a past paper on the Past papers tab (you can upload the PDF), type in the answer key, then come back here."));
+    const topicsHere = [...new Set(mcqs.map(q => q.topic).filter(Boolean))];
+    const matches = mcqs.filter(q => (!paperPick.size || paperPick.has(q.paper.id)) && (!paperTopics.size || paperTopics.has(q.topic)));
+    return h("div", {},
+      h("p", { class: "muted small" }, "Use real questions from the past papers you've added. Pick papers, topics, or both."),
+      h("fieldset", {}, h("legend", {}, "Papers"), h("div", { class: "cxcq-topics" }, papers.map(p => h("label", { class: "check" },
+        h("input", { type: "checkbox", checked: paperPick.has(p.id), onchange: (e) => { e.target.checked ? paperPick.add(p.id) : paperPick.delete(p.id); draw(); } }), p.title || `${p.year} ${p.session} Paper ${p.paper}`)))),
+      topicsHere.length ? h("fieldset", {}, h("legend", {}, "Topics"), h("div", { class: "cxcq-topics" }, topicsHere.map(t => h("label", { class: "check" },
+        h("input", { type: "checkbox", checked: paperTopics.has(t), onchange: (e) => { e.target.checked ? paperTopics.add(t) : paperTopics.delete(t); draw(); } }), TOPIC_TITLE[t] || t)))) : null,
+      h("div", { class: "row end" },
+        h("button", { class: "btn ghost", type: "button", onclick: close }, "Cancel"),
+        h("button", { class: "btn", type: "button", disabled: !matches.length, onclick: () => {
+          const items = matches.map(q => toEditorItem({ text: q.text, options: q.options, answer: q.answer, why: q.explanation || "", wrongWhy: q.options.map(() => ""), profile: "KC",
+            topicTitle: TOPIC_TITLE[q.topic] || "" }, q.topic || "")).map((it, i) => { it.q.source = `CXC ${matches[i].paper.year || ""} ${matches[i].paper.session || ""} P${matches[i].paper.paper || ""} Q${matches[i].n || ""}`.replace(/\s+/g, " ").trim(); if (matches[i].imageId) it.q.imageId = matches[i].imageId; return it; });
+          ctx.onAdd(items, { title: "Past paper practice", timeLimitMin: timing ? Math.round(items.length * MIN_PER_ITEM) : null });
+          close();
+        } }, `Add ${matches.length} question${matches.length === 1 ? "" : "s"}`)));
+  };
+
   function draw() {
     box.replaceChildren(
       h("div", { class: "cxcq-head" }, h("h2", {}, "Build a CXC quiz"), h("button", { class: "btn tiny ghost", type: "button", "aria-label": "Close", onclick: close }, "✕")),
       h("div", { class: "cxcq-tabs" },
-        h("button", { type: "button", class: tab === "bank" ? "on" : "", onclick: () => { tab = "bank"; draw(); } }, `Question bank (${BANK.length})`),
+        hasBank ? h("button", { type: "button", class: tab === "bank" ? "on" : "", onclick: () => { tab = "bank"; draw(); } }, `Question bank (${BANK.length})`) : null,
+        h("button", { type: "button", class: tab === "papers" ? "on" : "", onclick: () => { tab = "papers"; draw(); } }, "From past papers"),
         h("button", { type: "button", class: tab === "ai" ? "on" : "", onclick: () => { tab = "ai"; draw(); } }, "Write new with AI")),
-      tab === "bank" ? bankTab() : aiTab());
+      tab === "bank" ? bankTab() : tab === "papers" ? papersTab() : aiTab());
   }
   draw();
 }

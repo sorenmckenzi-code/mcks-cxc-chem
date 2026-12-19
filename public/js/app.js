@@ -2,6 +2,7 @@ import { SITE, firebaseConfig } from "./config.js";
 import { markSubmission, markQuestion, formatAnswer, formatCorrect, pct, shuffled, isAnswered, LETTERS } from "./marking.js";
 import { SAMPLE_QUIZ } from "./sample-quiz.js";
 import { Avatar, localTutor } from "./avatar.js";
+import { SUBJECTS, SUBJECT, subjectOf, subjectImage, topicsFor, TOPIC_INDEX } from "./subjects.js";
 
 let api;
 const root = document.getElementById("app");
@@ -33,6 +34,23 @@ const fmtDateTime = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { day: 
 const usernameOf = (code, no) => `${code}-${String(no).padStart(2, "0")}`;
 const loginUrl = () => location.origin + location.pathname;
 const newId = () => "q" + Math.random().toString(36).slice(2, 9);
+// ---- subjects: a teacher can teach several; each class, lesson, paper and assignment belongs to one subject
+const mySubjects = () => (user?.role === "teacher" ? (user.subjects?.length ? user.subjects : ["chemistry"]) : [user?.subject || "chemistry"]).filter(id => SUBJECT[id]);
+function curSubject() {
+  if (!user) return "chemistry";
+  if (user.role !== "teacher") return SUBJECT[user.subject] ? user.subject : "chemistry";
+  let s = null; try { s = localStorage.getItem("mcks-subject-" + user.uid); } catch (e) {}
+  return mySubjects().includes(s) ? s : mySubjects()[0];
+}
+function setSubject(id) { try { localStorage.setItem("mcks-subject-" + user.uid, id); } catch (e) {} learnMod?.lessonsChanged(); showClasses(); }
+const subj = () => subjectOf(curSubject());
+// A picture attached to a question (e.g. a diagram cropped from a past paper)
+function qImage(q) {
+  if (!q.imageId) return null;
+  const img = h("img", { class: "q-img", alt: "Diagram for this question" });
+  api.getImage(q.imageId).then(u => { if (u) img.src = u; else img.remove(); }).catch(() => img.remove());
+  return img;
+}
 
 function toast(msg, kind = "") {
   const t = h("div", { class: "toast " + kind }, msg);
@@ -80,8 +98,14 @@ function shell(...content) {
       logoMark(),
       h("div", {}, h("div", { class: "brand-title" }, SITE.title), h("div", { class: "brand-sub" }, SITE.school))),
     user ? h("div", { class: "who" },
+      user.role === "teacher" ? h("select", { class: "subject-switch", "aria-label": "Subject", onchange: (e) => {
+        if (e.target.value === "+") return showProfile();
+        setSubject(e.target.value);
+      } }, mySubjects().map(id => h("option", { value: id, selected: id === curSubject() }, SUBJECT[id].name)), h("option", { value: "+" }, "+ Add / change subjects…"))
+        : (user.role === "student" ? h("span", { class: "chip subj-chip", style: `background:${subj().color}` }, subj().name) : null),
       h("span", { class: "who-name" }, user.name + (user.role === "teacher" ? " · Teacher" : "")),
       h("button", { class: "btn small ghost", onclick: () => api.signOut() }, "Sign out")) : null);
+  document.documentElement.style.setProperty("--subject", user ? subj().color : "#0d5c63");
   const banner = api.mode === "demo"
     ? h("div", { class: "demo-banner" },
         h("span", {}, "DEMO MODE — data is saved in this browser only. Follow README.md to go live."),
@@ -96,18 +120,22 @@ function tabs(active) {
     t("home", "My work", showStudentHome),
     t("lessons", "Lessons", () => showLessons()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
-    t("lab", "Virtual lab", () => showLab()));
+    t("tools", "Study tools", () => showTools()),
+    subj().lab ? t("lab", "Virtual lab", () => showLab()) : null);
   return h("nav", { class: "tabs" },
     t("classes", "Classes & students", showClasses),
     t("assignments", "Work & tests", showAssignments),
     t("gradebook", "Gradebook", () => showGradebook()),
     t("lessons", "Lessons", () => showLessons()),
+    t("papers", "Past papers", () => showPapers()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
-    t("lab", "Virtual lab", () => showLab()));
+    t("tools", "Teacher tools", () => showTools()),
+    subj().lab ? t("lab", "Virtual lab", () => showLab()) : null,
+    user.admin ? t("admin", "Admin", () => showAdmin()) : null);
 }
 
 // ------------------------------------------------------------------ lessons, virtual teacher, lab
-const learnCtx = () => ({ api, user, openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
+const learnCtx = () => ({ api, user, subject: curSubject(), openPapers: () => showPapers(), openTool: (t) => showTools(t), openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
   openCustom: (id) => showCustom(id), editLesson: (id, topic) => showLessonEditor(id, topic), lessonsChanged: () => learnMod?.lessonsChanged() });
 let learnMod = null;
 async function learn(tab) {
@@ -122,6 +150,33 @@ async function showTeacher(opts = {}) { const box = await learn("teacher"); lear
 async function showCustom(id) { const box = await learn("lessons"); await learnMod.renderCustom(box, id, learnCtx()); }
 async function showLessonEditor(id, topic) { const box = await learn("lessons"); await learnMod.renderLessonEditor(box, id, { ...learnCtx(), presetTopic: topic || "" }); }
 async function showLab(id) { const box = await learn("lab"); cleanup = learnMod.renderLab(box, id, learnCtx()); }
+// Each extra feature lives in its own file and is only downloaded when opened.
+async function feature(tab, file) {
+  shell(tabs(tab), h("p", { class: "muted" }, "Loading…"));
+  try { const mod = await import(file); const box = h("div"); shell(tabs(tab), box); return { mod, box }; }
+  catch (e) { console.error(e); shell(tabs(tab), h("div", { class: "card" }, h("p", {}, "Couldn't load this page. Check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); return {}; }
+}
+const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id) });
+async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
+async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
+async function showAdmin() { const { mod, box } = await feature("admin", "./admin.js"); if (mod) await mod.render(box, featureCtx()); }
+function showProfile() {
+  const chosen = new Set(mySubjects());
+  const name = h("input", { type: "text", value: user.name });
+  shell(tabs(""), h("div", { class: "page-head" }, h("h1", {}, "My subjects")),
+    h("div", { class: "card" },
+      h("label", {}, "Your name (students see this)", name),
+      h("p", {}, "Which subjects do you teach? Each subject has its own classes, lessons, papers and work, and you switch between them at the top of the page."),
+      h("div", { class: "subject-pick" }, SUBJECTS.map(sj => h("label", { class: "check" },
+        h("input", { type: "checkbox", checked: chosen.has(sj.id), onchange: (e) => { e.target.checked ? chosen.add(sj.id) : chosen.delete(sj.id); } }), sj.name))),
+      h("div", { class: "row" }, h("button", { class: "btn", onclick: (e) => busy(e.target, async () => {
+        if (!chosen.size) throw new Error("Pick at least one subject.");
+        const subjects = SUBJECTS.map(x => x.id).filter(x => chosen.has(x));
+        await api.updateMyProfile({ subjects, name: name.value.trim() || user.name });
+        user.subjects = subjects; user.name = name.value.trim() || user.name;
+        toast("Saved", "good"); setSubject(curSubject());
+      }) }, "Save"), h("button", { class: "btn ghost", onclick: showClasses }, "Cancel"))));
+}
 
 // ------------------------------------------------------------------ login
 function showLogin() {
@@ -129,7 +184,11 @@ function showLogin() {
   const tEmail = h("input", { type: "email", placeholder: "Email", autocomplete: "username" });
   const tPw = h("input", { type: "password", placeholder: "Password", autocomplete: "current-password" });
   const tName = h("input", { type: "text", placeholder: "Your name (e.g. Ms. Brown)" });
-  const nameRow = h("label", { class: "hidden" }, "Name", tName);
+  const picked = new Set();
+  const subjBox = h("div", { class: "subject-pick" }, SUBJECTS.map(sj => h("label", { class: "check" },
+    h("input", { type: "checkbox", onchange: (e) => { e.target.checked ? picked.add(sj.id) : picked.delete(sj.id); } }), sj.name)));
+  const nameRow = h("div", { class: "hidden" }, h("label", {}, "Name", tName), h("div", { class: "field-label" }, "Subjects you teach"), subjBox,
+    h("p", { class: "muted small" }, "New teacher accounts are checked and approved by the site owner before you can add classes."));
   let signUp = false;
   const tBtn = h("button", { class: "btn", type: "submit" }, "Sign in");
   const toggle = h("button", { class: "linkish", type: "button", onclick: () => {
@@ -147,7 +206,8 @@ function showLogin() {
     busy(tBtn, async () => {
       if (signUp) {
         if (!tName.value.trim()) throw new Error("Please enter your name.");
-        await api.teacherSignUp(tName.value, tEmail.value, tPw.value);
+        if (!picked.size) throw new Error("Tick at least one subject you teach.");
+        await api.teacherSignUp(tName.value, tEmail.value, tPw.value, SUBJECTS.map(x => x.id).filter(x => picked.has(x)));
       } else await api.teacherSignIn(tEmail.value, tPw.value);
     });
   } }, h("h2", {}, "Teacher sign in"), nameRow,
@@ -174,12 +234,16 @@ function showLogin() {
       h("button", { class: "btn", onclick: () => api.demoLogin("teacher") }, "Enter as the teacher"),
       h("button", { class: "btn secondary", onclick: () => api.demoLogin("student") }, "Enter as a student"))) : null;
 
+  const subjectCards = h("section", { class: "subject-cards" }, SUBJECTS.map(sj => h("div", { class: "subject-card", style: `--c:${sj.color}` },
+    h("div", { class: "subject-art", style: `background-image:url(${subjectImage(sj.id)}), linear-gradient(135deg, ${sj.color}, #0f2440)` }),
+    h("div", { class: "subject-body" }, h("div", { class: "subject-name" }, sj.name), h("div", { class: "muted small" }, sj.blurb)))));
   shell(h("section", { class: "banner" },
       h("div", { class: "banner-text" },
-        h("p", { class: "eyebrow" }, "CSEC Chemistry · " + SITE.school),
+        h("p", { class: "eyebrow" }, "CSEC Sciences · " + SITE.school),
         h("h1", {}, SITE.title),
-        h("p", { class: "lead" }, `Classwork, homework and tests in one place, with ${SITE.tutorName} on hand to explain any question you get wrong.`))),
-    demo, h("div", { class: "grid2" }, studentForm, teacherForm), err);
+        h("p", { class: "lead" }, `Lessons, classwork, homework, tests and past CXC papers for every science subject, with ${SITE.tutorName} on hand to explain anything you get wrong.`))),
+    demo, h("div", { class: "grid2" }, studentForm, teacherForm), err,
+    h("h2", { class: "subjects-title" }, "Subjects"), subjectCards);
 }
 
 // ================================================================== TEACHER
@@ -351,7 +415,7 @@ async function duplicate(a) {
 
 // ------------------------------------------------------------------ editor
 let quizMod = null; // CXC quiz builder (loaded with the editor)
-async function showEditor(aid) {
+async function showEditor(aid, preset) {
   shell(tabs("assignments"), h("p", { class: "muted" }, "Loading…"));
   const classes = (await api.listClasses()).filter(c => !c.archived);
   let a, key;
@@ -360,12 +424,13 @@ async function showEditor(aid) {
     key = (await api.getKey(aid))?.answers || {};
   } else {
     a = { title: "", type: "homework", classIds: classes.length === 1 ? [classes[0].id] : [], dueDate: "", questions: [],
-      published: false, resultsReleased: false, totalMarks: 50,
+      published: false, resultsReleased: false, totalMarks: 50, subject: curSubject(),
       settings: { timeLimitMin: 0, shuffleQuestions: false, shuffleOptions: false, tutor: true, showAnswers: true } };
     key = {};
   }
   a.settings = { timeLimitMin: 0, shuffleQuestions: false, shuffleOptions: false, tutor: true, showAnswers: true, ...(a.settings || {}) };
   try { quizMod = quizMod || await import("./cxc-quiz.js"); } catch (e) { quizMod = null; }
+  if (preset) { for (const { q, k } of preset.items || []) { a.questions.push(q); key[q.id] = k; } if (preset.title) a.title = preset.title; if (preset.timeLimitMin) a.settings.timeLimitMin = preset.timeLimitMin; }
   renderEditor(a, key, classes);
 }
 
@@ -420,10 +485,12 @@ function renderEditor(a, key, classes) {
           h("button", { class: "btn tiny ghost", type: "button", disabled: i === a.questions.length - 1, onclick: () => { [a.questions[i + 1], a.questions[i]] = [a.questions[i], a.questions[i + 1]]; renderEditor(a, key, classes); } }, "↓"),
           h("button", { class: "btn tiny danger", type: "button", onclick: () => { if (confirm("Delete this question?")) { a.questions.splice(i, 1); delete key[q.id]; renderEditor(a, key, classes); } } }, "Delete"))),
       h("label", {}, "Question", h("textarea", { rows: 2, value: q.text || "", oninput: (e) => { q.text = e.target.value; } })),
+      q.imageId ? h("div", { class: "row" }, qImage(q), h("button", { class: "btn tiny ghost", type: "button", onclick: () => { delete q.imageId; renderEditor(a, key, classes); } }, "Remove picture")) : null,
+      q.source ? h("p", { class: "muted small" }, "From: " + q.source) : null,
       h("div", { class: "row wrap" },
         h("label", { class: "grow" }, "Topic (optional)", h("input", { type: "text", value: q.topic || "", placeholder: "e.g. Mole concept", oninput: (e) => { q.topic = e.target.value; } })),
-        quizMod ? h("label", {}, "Lesson to revise", h("select", { onchange: (e) => { q.lesson = e.target.value; if (e.target.value && !q.topic) { q.topic = quizMod.TOPIC_TITLE[e.target.value]; renderEditor(a, key, classes); } } },
-          h("option", { value: "" }, "— none —"), quizMod.TOPICS.map(t => h("option", { value: t.id, selected: q.lesson === t.id }, `${t.id.slice(1)}. ${t.title}`)))) : null,
+        quizMod ? h("label", {}, "Lesson to revise", h("select", { onchange: (e) => { q.lesson = e.target.value; if (e.target.value && !q.topic) { q.topic = TOPIC_INDEX[e.target.value]?.title || ""; renderEditor(a, key, classes); } } },
+          h("option", { value: "" }, "— none —"), topicsFor(curSubject()).map(t => h("option", { value: t.id, selected: q.lesson === t.id }, `${t.n}. ${t.title}`)))) : null,
         q.type === "mcq" && quizMod ? h("label", {}, "CSEC profile", h("select", { onchange: (e) => { q.profile = e.target.value; } },
           Object.entries(quizMod.PROFILE_LABEL).map(([v, l]) => h("option", { value: v, selected: (q.profile || "KC") === v }, l)))) : null),
       ...body,
@@ -503,7 +570,7 @@ function renderEditor(a, key, classes) {
       h("div", { class: "page-head" }, h("h2", {}, `Questions (${a.questions.length}) · ${a.questions.reduce((s, q) => s + (Number(q.marks) || 1), 0)} marks`),
         h("div", { class: "row tight wrap" },
         quizMod ? h("button", { class: "btn small", type: "button", onclick: () => quizMod.openQuizBuilder({
-          api, tutorAvailable: api.tutorAvailable, toast,
+          api, tutorAvailable: api.tutorAvailable, toast, subject: curSubject(), subjectName: subj().name,
           onAdd: (items, opts) => {
             for (const { q, k } of items) { a.questions.push(q); key[q.id] = k; }
             if (!a.title.trim() && opts.title) a.title = opts.title;
@@ -658,7 +725,7 @@ async function showReview(aid, sid) {
     const inp = h("input", { type: "number", min: 0, max: full, step: "0.5", class: "narrow", value: r.marks,
       oninput: (e) => { overrides[q.id] = e.target.value === "" ? null : Number(e.target.value); } });
     return h("div", { class: "card review-q " + (r.correct === true ? "right" : r.correct === false ? "wrong" : "check") },
-      h("div", { class: "review-head" }, h("strong", {}, `Q${i + 1}.`), " ", q.text),
+      h("div", { class: "review-head" }, h("strong", {}, `Q${i + 1}.`), " ", q.text, qImage(q)),
       h("div", {}, "Answer: ", h("strong", {}, formatAnswer(q, sub.answers?.[q.id]))),
       r.correct !== true ? h("div", { class: "muted" }, "Correct: ", formatCorrect(q, key?.answers?.[q.id])) : null,
       r.needsReview ? h("div", { class: "chip amber" }, "Didn't match an accepted answer — please check") : null,
@@ -897,7 +964,7 @@ function renderTake(a, sub) {
         oninput: (e) => { answers[id] = e.target.value; saveSoon(); updateProgress(); } });
     }
     return h("div", { class: "card q" },
-      h("div", { class: "q-head" }, h("span", { class: "q-num" }, n), h("div", { class: "q-text" }, q.text), h("span", { class: "muted small nowrap" }, `${q.marks || 1} mark${(q.marks || 1) == 1 ? "" : "s"}`)),
+      h("div", { class: "q-head" }, h("span", { class: "q-num" }, n), h("div", { class: "q-text" }, q.text, qImage(q)), h("span", { class: "muted small nowrap" }, `${q.marks || 1} mark${(q.marks || 1) == 1 ? "" : "s"}`)),
       input,
       avHolder ? h("button", { class: "btn tiny ghost hint-btn", type: "button", onclick: async () => {
         av.say("…");
@@ -1033,7 +1100,7 @@ async function showResults(aid) {
     const state = marks === full ? "right" : marks === 0 ? (r.needsReview && !sub.markedAt ? "check" : "wrong") : "check";
     const pending = state === "check" && r.needsReview && !sub.markedAt;
     const el = h("div", { class: "card review-q " + state },
-      h("div", { class: "review-head" }, h("span", { class: "q-num" }, i + 1), h("span", { class: "grow" }, q.text),
+      h("div", { class: "review-head" }, h("span", { class: "q-num" }, i + 1), h("span", { class: "grow" }, q.text, qImage(q), q.source ? h("div", { class: "muted small" }, q.source) : null),
         h("span", { class: "mark-badge " + state }, (state === "right" ? "✔ " : state === "wrong" ? "✘ " : "? ") + `${marks}/${full}`)),
       h("div", {}, "Your answer: ", h("strong", {}, formatAnswer(q, sub.answers?.[q.id]))),
       state !== "right" ? h("div", {}, "Correct answer: ", h("strong", {}, formatCorrect(q, k))) : null,
@@ -1078,13 +1145,36 @@ async function start() {
       h("pre", { class: "small" }, String(e.message || e)))));
     return;
   }
+  // Everything a teacher sees is for the subject chosen at the top of the page.
+  const forSubject = (x) => (x.subject || "chemistry") === curSubject();
+  const raw = { listClasses: api.listClasses, createClass: api.createClass, listAssignments: api.listAssignments, listMyLessons: api.listMyLessons,
+    saveMyLesson: api.saveMyLesson, listPapers: api.listPapers, savePaper: api.savePaper, askTutor: api.askTutor };
+  api.listAllClasses = raw.listClasses;
+  api.listClasses = async () => (await raw.listClasses()).filter(forSubject);
+  api.createClass = (name) => raw.createClass(name, curSubject());
+  api.listAssignments = async () => { const l = await raw.listAssignments(); return user?.role === "teacher" ? l.filter(forSubject) : l; };
+  api.listMyLessons = async () => (await raw.listMyLessons()).filter(forSubject);
+  api.saveMyLesson = (l) => raw.saveMyLesson({ subject: curSubject(), ...l });
+  api.listPapers = async () => (await raw.listPapers()).filter(forSubject);
+  api.savePaper = (p) => raw.savePaper({ subject: curSubject(), ...p });
+  api.askTutor = (p) => raw.askTutor({ subject: subj().name, ...p });
+  // Error log (the owner sees these on the Admin page) — at most 5 per visit
+  let errCount = 0;
+  const report = (msg, stack) => { if (errCount++ < 5 && api.logError && !/ResizeObserver|Script error/.test(msg)) api.logError({ msg, stack, page: (document.querySelector(".tab.active")?.textContent || "login") }); };
+  window.addEventListener("error", (e) => report(e.message, e.error?.stack));
+  window.addEventListener("unhandledrejection", (e) => report(String(e.reason?.message || e.reason), e.reason?.stack));
+
   api.onAuth(async (u) => {
     user = u;
     learnMod?.lessonsChanged(); // never show one person's lesson list to the next person on this device
     if (u) setTimeout(() => { import("./learn.js").then(m => { learnMod = learnMod || m; }).catch(() => {}); }, 1500);
     try {
       if (!u) return showLogin();
-      if (u.role === "teacher") return showClasses();
+      if (u.role === "teacher") { if (!u.admin && api.claimAdmin) api.claimAdmin().then(ok => { if (ok) { user.admin = true; } }); return showClasses(); }
+      if (u.role === "pending" || u.role === "rejected") return shell(h("div", { class: "card intro" },
+        h("h1", {}, u.role === "pending" ? "Waiting for approval" : "Account not approved"),
+        h("p", {}, u.role === "pending" ? `Thanks, ${u.name}! Your teacher account has been sent to the site owner. Once it's approved you can create your own classes for ${(u.subjects || []).map(x => SUBJECT[x]?.name).filter(Boolean).join(", ") || "your subjects"}. Check back later.` : "The site owner did not approve this teacher account. Contact them if you think this is a mistake."),
+        h("div", { class: "row" }, h("button", { class: "btn", onclick: () => location.reload() }, "Check again"), h("button", { class: "btn ghost", onclick: () => api.signOut() }, "Sign out"))));
       if (u.role === "student") {
         if (u.status === "graduated") { await api.signOut(); toast("This account has been closed.", "bad"); return; }
         return showStudentHome();

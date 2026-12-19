@@ -1,4 +1,4 @@
-# Notes for Claude — MCKS CXC Chem website
+# Notes for Claude — MCK Schools Hub (repo mcks-cxc-chem)
 
 Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for changes in plain words; do the whole job, test it, push, and report in plain language.
 
@@ -23,3 +23,12 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - New teacher tool or student activity (e.g. a simulator): put it in its own file `public/js/<feature>.js`, export a `render(container, ctx)` function, and link it from the relevant screen in `app.js`. Keep it self-contained, mobile-friendly, and in the site's existing style (`css/style.css` variables).
 - Keep everything free-tier friendly; no paid services without asking.
 - Never put student names into anything sent to an AI service.
+
+## Hub structure (added Dec 2026)
+- `subjects.js`: 7 subjects with syllabus topic lists (ids C01…, BIO01…, AGR…, HSB…, PHY…, INT…, ENV…). Chemistry alone has built-in lessons, the question bank and the virtual lab.
+- Every class / assignment / teacher lesson / paper has `subject` (missing = chemistry). Teachers pick their subject in the header; `app.js` wraps the api list functions so everything is filtered to the current subject. Students carry `subject` on their user doc (copied from the class).
+- Teacher sign-up: owner (email in rules `teacherEmails()`) becomes teacher + `admin`; everyone else is `role: "pending"` until approved on the Admin page. Every teacher's data is keyed by `teacherUid`, so teachers of the same subject have separate class spaces.
+- Feature files (lazy loaded, each exports `render(container, ctx)`): `papers.js` (past CXC papers: PDF text via self-hosted pdf.js in `public/vendor/`, questions tagged to topics, shown on lesson pages), `tools.js` (whiteboard animator, PowerPoint maker with self-hosted pptxgenjs, flashcards, research, AI picture maker), `admin.js`, `review.js` (teach-until-I-understand), `cxc-quiz.js` (quiz builder).
+- Worker modes: explain, hint, followup, teach, reteach, checkq, genquiz, tagtopics, whiteboard, slides, flashcards, image. Payloads carry `subject`.
+- `tests/run.mjs` runs on GitHub Actions for every push. Errors in the browser are logged to the `errors` collection (Admin page).
+- PWA: `manifest.webmanifest` + network-first `sw.js`.

@@ -54,15 +54,15 @@ async function emit(user) {
   current = data ? { uid: user.uid, ...data } : { uid: user.uid, role: "none", email: user.email };
   authCb && authCb({ ...current });
 }
-async function makeTeacherProfile(fbUser, name) {
+async function makeTeacherProfile(fbUser, name, subjects) {
+  const base = { name, email: fbUser.email.toLowerCase(), subjects: subjects && subjects.length ? subjects : ["chemistry"] };
   try {
-    await setDoc(doc(db, "users", fbUser.uid), { role: "teacher", name, email: fbUser.email.toLowerCase() });
+    // The site owner (listed in the security rules) becomes a teacher and admin straight away…
+    await setDoc(doc(db, "users", fbUser.uid), { ...base, role: "teacher", admin: true });
   } catch (e) {
-    if ((e.code || "").includes("permission-denied")) {
-      await signOut(auth);
-      throw new Error("This email is not on the teacher list. Add it to teacherEmails() in your Firestore rules (README step 3), then sign in again.");
-    }
-    throw e;
+    if (!(e.code || "").includes("permission-denied")) throw e;
+    // …everyone else waits for the owner to approve them.
+    await setDoc(doc(db, "users", fbUser.uid), { ...base, role: "pending", requestedAt: serverTimestamp() });
   }
   await emit(fbUser);
 }
@@ -80,13 +80,40 @@ export const api = {
     // Finish a teacher profile that was interrupted during sign-up
     const snap = await getDoc(doc(db, "users", cred.user.uid));
     if (!snap.exists() && !cred.user.email.endsWith("@" + STUDENT_DOMAIN)) {
-      await makeTeacherProfile(cred.user, cred.user.email.split("@")[0]);
+      await makeTeacherProfile(cred.user, cred.user.email.split("@")[0], []);
     }
   }),
-  teacherSignUp: wrap(async (name, email, pw) => {
+  teacherSignUp: wrap(async (name, email, pw, subjects) => {
     const cred = await createUserWithEmailAndPassword(auth, email.trim(), pw);
-    await makeTeacherProfile(cred.user, name.trim());
+    await makeTeacherProfile(cred.user, name.trim(), subjects);
   }),
+  updateMyProfile: wrap(async (patch) => {
+    const u = me();
+    await updateDoc(doc(db, "users", u.uid), patch);
+    Object.assign(current, patch);
+  }),
+  async claimAdmin() { // the owner's older account gets the admin flag (allowed only for emails in the rules)
+    const u = me();
+    try { await updateDoc(doc(db, "users", u.uid), { admin: true }); current.admin = true; return true; } catch (e) { return false; }
+  },
+  // ---------- owner: approve teachers, see errors ----------
+  listTeachers: wrap(async () => {
+    const [p, t] = await Promise.all(["pending", "teacher"].map(r => all(query(collection(db, "users"), where("role", "==", r)))));
+    return [...p, ...t].map(x => ({ ...x, uid: x.id }));
+  }),
+  setTeacherRole: wrap(async (uid, role) => { await updateDoc(doc(db, "users", uid), { role, approvedAt: serverTimestamp() }); }),
+  async logError(info) {
+    try {
+      const u = current;
+      await setDoc(doc(collection(db, "errors")), { uid: u?.uid || "", role: u?.role || "", msg: String(info.msg || "").slice(0, 500),
+        stack: String(info.stack || "").slice(0, 1500), page: String(info.page || "").slice(0, 200), ua: navigator.userAgent.slice(0, 200), at: serverTimestamp() });
+    } catch (e) { /* never let error logging cause errors */ }
+  },
+  listErrors: wrap(async () => {
+    const list = await all(query(collection(db, "errors")));
+    return list.map(e => ({ ...e, at: e.at?.toMillis ? e.at.toMillis() : e.at })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200);
+  }),
+  deleteError: wrap(async (id) => { await deleteDoc(doc(db, "errors", id)); }),
   studentSignIn: wrap(async (code, no, pin) => {
     await signInWithEmailAndPassword(auth, studentEmail(code, no), String(pin).trim());
   }),
@@ -98,11 +125,11 @@ export const api = {
     const list = await all(query(collection(db, "classes"), where("teacherUid", "==", t.uid)));
     return list.sort((a, b) => a.name.localeCompare(b.name));
   }),
-  createClass: wrap(async (name) => {
+  createClass: wrap(async (name, subject = "chemistry") => {
     const t = teacher();
     const ref = doc(collection(db, "classes"));
     const code = (Math.random().toString(36).slice(2, 6) + ref.id.slice(0, 2)).toUpperCase();
-    const data = { teacherUid: t.uid, name, code, nextNo: 1, archived: false, createdAt: serverTimestamp() };
+    const data = { teacherUid: t.uid, name, code, subject, nextNo: 1, archived: false, createdAt: serverTimestamp() };
     await setDoc(ref, data);
     return { id: ref.id, ...data, createdAt: Date.now() };
   }),
@@ -117,17 +144,17 @@ export const api = {
     const t = teacher();
     const classRef = doc(db, "classes", classId);
     // Reserve student numbers safely
-    const { start, code } = await runTransaction(db, async (tx) => {
+    const { start, code, subject } = await runTransaction(db, async (tx) => {
       const c = (await tx.get(classRef)).data();
       tx.update(classRef, { nextNo: c.nextNo + names.length });
-      return { start: c.nextNo, code: c.code };
+      return { start: c.nextNo, code: c.code, subject: c.subject || "chemistry" };
     });
     const created = [];
     for (let i = 0; i < names.length; i++) {
       const no = start + i;
       const pin = String(Math.floor(100000 + Math.random() * 900000));
       const cred = await createUserWithEmailAndPassword(helperAuth, studentEmail(code, no), pin);
-      const data = { role: "student", name: names[i], classId, teacherUid: t.uid, studentNo: no, pin, status: "active" };
+      const data = { role: "student", name: names[i], classId, teacherUid: t.uid, studentNo: no, pin, status: "active", subject };
       await setDoc(doc(db, "users", cred.user.uid), data);
       await signOut(helperAuth);
       created.push({ uid: cred.user.uid, ...data });
@@ -281,6 +308,30 @@ export const api = {
     const url = d?.data || ""; imgCache.set(id, url); return url;
   }),
   deleteImage: wrap(async (id) => { teacher(); await deleteDoc(doc(db, "images", id)); }),
+
+  // ---------- past CXC papers ----------
+  listPapers: wrap(async () => {
+    const u = me();
+    if (u.role === "teacher") return all(query(collection(db, "papers"), where("teacherUid", "==", u.uid)));
+    if (!u.teacherUid) return [];
+    const list = await all(query(collection(db, "papers"), where("teacherUid", "==", u.teacherUid), where("published", "==", true)));
+    return list.filter(p => !(p.classIds || []).length || p.classIds.includes(u.classId));
+  }),
+  savePaper: wrap(async (paper) => {
+    const t = teacher();
+    const ref = paper.id ? doc(db, "papers", paper.id) : doc(collection(db, "papers"));
+    const { id, ...data } = paper;
+    data.teacherUid = t.uid; data.updatedAt = serverTimestamp();
+    if (!id) data.createdAt = serverTimestamp(); else delete data.createdAt;
+    await setDoc(ref, data, { merge: !!id });
+    return ref.id;
+  }),
+  deletePaper: wrap(async (id) => {
+    teacher();
+    const p = out(await getDoc(doc(db, "papers", id)));
+    for (const q of (p?.questions || [])) if (q.imageId) await deleteDoc(doc(db, "images", q.imageId)).catch(() => {});
+    await deleteDoc(doc(db, "papers", id));
+  }),
 
   // ---------- AI tutor ----------
   async askTutor(payload) {

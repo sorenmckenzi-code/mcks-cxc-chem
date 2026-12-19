@@ -3,7 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MCKS CXC Chem</title>
+  <title>MCK Schools Hub</title>
+  <meta name="theme-color" content="#0f2440">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="img/icon-192.png">
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'><rect width='40' height='40' rx='8' fill='%232a8c94'/><path d='M20 8l10.4 6v12L20 32 9.6 26V14z' fill='none' stroke='white' stroke-width='2.4'/></svg>">
   <link rel="stylesheet" href="css/style.css">
   <!-- Start every download at once instead of one after another -->
@@ -12,6 +15,7 @@
   <link rel="modulepreload" href="js/marking.js">
   <link rel="modulepreload" href="js/sample-quiz.js">
   <link rel="modulepreload" href="js/avatar.js">
+  <link rel="modulepreload" href="js/subjects.js">
   <link rel="modulepreload" href="js/backend-firebase.js">
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" crossorigin>
   <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js" crossorigin>
@@ -28,5 +32,6 @@
   <div id="print-area"></div>
   <noscript>Please turn on JavaScript to use this site.</noscript>
   <script type="module" src="js/app.js"></script>
+  <script>if ("serviceWorker" in navigator) addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));</script>
 </body>
 </html>

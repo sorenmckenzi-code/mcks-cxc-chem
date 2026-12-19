@@ -24,7 +24,8 @@ const err = (msg) => { throw new Error(msg); };
 function seed() {
   const now = Date.now();
   const db = { users: {}, classes: {}, assignments: {}, keys: {}, submissions: {}, session: null };
-  db.users.t1 = { uid: "t1", role: "teacher", name: "Demo Teacher", email: "teacher@demo" };
+  db.users.t1 = { uid: "t1", role: "teacher", name: "Demo Teacher", email: "teacher@demo", subjects: ["chemistry", "biology"], admin: true };
+  db.users.t2 = { uid: "t2", role: "pending", name: "Mr. Demo Physics", email: "physics@demo", subjects: ["physics"] };
   db.classes.c1 = { id: "c1", teacherUid: "t1", name: "Grade 10 Chemistry (10A)", code: "DEMO10", nextNo: 4, archived: false, createdAt: now };
   const names = ["Aaliyah Brown", "Jordan Campbell", "Tia Williams"];
   names.forEach((n, i) => {
@@ -87,6 +88,22 @@ export const api = {
   async resetDemo() { memory = seed(); save(); emitAuth(); },
   async teacherSignIn() { return this.demoLogin("teacher"); },
   async teacherSignUp() { return this.demoLogin("teacher"); },
+  async updateMyProfile(patch) { const u = me(); Object.assign(load().users[u.uid], clone(patch)); save(); },
+  async claimAdmin() { const u = me(); load().users[u.uid].admin = true; save(); return true; },
+  async listTeachers() { return clone(Object.values(load().users).filter(u => ["pending", "teacher"].includes(u.role))); },
+  async setTeacherRole(uid, role) { load().users[uid].role = role; save(); },
+  async logError(info) { const db = load(); db.errors = db.errors || {}; const id = "E" + uid(); db.errors[id] = { id, msg: String(info.msg).slice(0, 500), stack: String(info.stack || "").slice(0, 1500), page: info.page || "", at: Date.now(), role: db.session ? db.users[db.session]?.role : "" }; save(); },
+  async listErrors() { return clone(Object.values(load().errors || {}).sort((a, b) => b.at - a.at)); },
+  async deleteError(id) { delete (load().errors || {})[id]; save(); },
+  async listPapers() {
+    const u = me(), db = load(); db.papers = db.papers || {};
+    let list = Object.values(db.papers);
+    if (u.role !== "teacher") list = list.filter(p => p.published && p.teacherUid === u.teacherUid && (!(p.classIds || []).length || p.classIds.includes(u.classId)));
+    else list = list.filter(p => p.teacherUid === u.uid);
+    return clone(list);
+  },
+  async savePaper(paper) { const t = teacher(), db = load(); db.papers = db.papers || {}; const id = paper.id || "P" + uid(); db.papers[id] = { ...clone(paper), id, teacherUid: t.uid, updatedAt: Date.now() }; save(); return id; },
+  async deletePaper(id) { teacher(); delete (load().papers || {})[id]; save(); },
   async studentSignIn(code, no, pin) {
     const db = load();
     const cls = Object.values(db.classes).find(c => c.code.toUpperCase() === String(code).trim().toUpperCase());
@@ -103,13 +120,13 @@ export const api = {
     return clone(Object.values(load().classes).filter(c => c.teacherUid === t.uid)
       .sort((a, b) => a.name.localeCompare(b.name)));
   },
-  async createClass(name) {
+  async createClass(name, subject = "chemistry") {
     const t = teacher(), db = load();
     const id = uid();
     let code;
     do { code = Math.random().toString(36).slice(2, 8).toUpperCase(); }
     while (Object.values(db.classes).some(c => c.code === code));
-    db.classes[id] = { id, teacherUid: t.uid, name, code, nextNo: 1, archived: false, createdAt: Date.now() };
+    db.classes[id] = { id, teacherUid: t.uid, name, code, subject, nextNo: 1, archived: false, createdAt: Date.now() };
     save(); return clone(db.classes[id]);
   },
   async updateClass(id, patch) {
@@ -134,7 +151,7 @@ export const api = {
       const id = uid();
       const pin = String(Math.floor(100000 + Math.random() * 900000));
       const no = cls.nextNo++;
-      db.users[id] = { uid: id, role: "student", name, classId, teacherUid: t.uid, studentNo: no, pin, status: "active" };
+      db.users[id] = { uid: id, role: "student", name, classId, teacherUid: t.uid, studentNo: no, pin, status: "active", subject: cls.subject || "chemistry" };
       out.push(clone(db.users[id]));
     }
     save(); return out;
