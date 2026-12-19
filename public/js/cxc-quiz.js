@@ -58,6 +58,8 @@ export function parseAiQuestions(text) {
     const options = Array.isArray(x?.options) ? x.options.map(o => String(o).replace(/^[A-D][.)]\s*/, "").trim()).slice(0, 6) : [];
     const answer = Number(x?.answer);
     if (!x?.q || options.length < 2 || !Number.isInteger(answer) || answer < 0 || answer >= options.length || options.some(o => !o)) return null;
+    // drop answers where the AI was clearly unsure or correcting itself
+    if (/\b(wait|let me|let's (re|change|try|use|stick)|re-?calculate|no, )/i.test(String(x.why || "")) || String(x.why || "").length > 600) return null;
     const wrong = Array.isArray(x.wrong) ? x.wrong : [];
     return { text: String(x.q).trim(), options, answer, why: String(x.why || "").trim(), tip: String(x.tip || "").trim(),
       wrongWhy: options.map((_, i) => i === answer ? null : String(wrong[i] || "").trim()), profile: x.profile === "UK" ? "UK" : "KC" };

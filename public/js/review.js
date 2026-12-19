@@ -146,18 +146,18 @@ export async function setupReview(ctx) {
     }
 
     async function makeCheck() {
-      // 1) a fresh AI question on exactly the same idea, 2) another bank question on the same topic,
+      // 1) another checked bank question on the same topic, 2) a fresh AI question on the same idea,
       // 3) the same question with the options mixed up
+      const same = BANK.filter(b => b.topic === q.lesson && b.id !== q.bankId && !checkTried.has(b.id));
+      const fresh = same.filter(b => !usedBank.has(b.id));
+      const pool = fresh.length ? fresh : same; // prefer questions that weren't in this quiz
+      if (pool.length) { const b = pool[Math.floor(Math.random() * pool.length)]; checkTried.add(b.id); return shuffleOptions(b); }
       if (ctx.aiOn) {
         try {
           const got = parseAiQuestions(await ctx.askAI({ mode: "checkq", question: `${q.text}${q.options ? "\n" + optionsLettered().join("\n") : ""}`, correctAnswer: formatCorrect(q, k), explanation: why() }));
           if (got[0]) return got[0];
         } catch (e) { /* fall through */ }
       }
-      const same = BANK.filter(b => b.topic === q.lesson && b.id !== q.bankId && !checkTried.has(b.id));
-      const fresh = same.filter(b => !usedBank.has(b.id));
-      const pool = fresh.length ? fresh : same; // prefer questions that weren't in this quiz
-      if (pool.length) { const b = pool[Math.floor(Math.random() * pool.length)]; checkTried.add(b.id); return shuffleOptions(b); }
       if (q.type === "mcq" && q.options?.length && Number.isInteger(k.answer)) {
         return shuffleOptions({ text: q.text, options: q.options, answer: k.answer, why: k.explanation || "", wrongWhy: q.options.map((_, i) => k.wrongWhy?.[i] || null) });
       }
