@@ -45,6 +45,19 @@ function curSubject() {
 }
 function setSubject(id) { try { localStorage.setItem("mcks-subject-" + user.uid, id); } catch (e) {} learnMod?.lessonsChanged(); showClasses(); }
 const subj = () => subjectOf(curSubject());
+// A small "make a class" box used wherever a teacher has no class yet
+function quickClass(after, message) {
+  const name = h("input", { type: "text", placeholder: `e.g. Grade 10 ${subj().name}` });
+  const go = (btn) => busy(btn, async () => {
+    if (!name.value.trim()) throw new Error("Type a class name first.");
+    await api.createClass(name.value.trim());
+    toast("Class created. Add your students on the Classes & students tab.", "good");
+    await after();
+  });
+  name.addEventListener("keydown", (e) => { if (e.key === "Enter") go(e.target.nextSibling); });
+  return h("div", { class: "card quick-class" }, h("p", {}, message),
+    h("div", { class: "row" }, name, h("button", { class: "btn", type: "button", onclick: (e) => go(e.currentTarget) }, "Create class")));
+}
 // A picture attached to a question (e.g. a diagram cropped from a past paper)
 function qImage(q) {
   if (!q.imageId) return null;
@@ -410,8 +423,8 @@ async function showAssignments() {
       } }, "Delete")));
   shell(tabs("assignments"),
     h("div", { class: "page-head" }, h("h1", {}, "Classwork, homework & tests"),
-      h("button", { class: "btn", onclick: () => showEditor(null), disabled: !classes.length }, "+ New")),
-    !classes.length ? h("p", { class: "empty" }, "Create a class first (Classes & students tab).") : null,
+      h("button", { class: "btn", onclick: () => showEditor(null) }, "+ New")),
+    !classes.length ? quickClass(() => showAssignments(), "Before students can see any work, make a class for them. You can still write work now and save it as a draft.") : null,
     list.length ? list.map(row) : h("p", { class: "empty" }, "Nothing set yet. Click “+ New” — you can load a ready-made CSEC quiz to start."));
 }
 async function duplicate(a) {
@@ -511,19 +524,19 @@ function renderEditor(a, key, classes) {
   const save = async (publish, btn) => {
     a.title = a.title.trim();
     if (!a.title) return toast("Give it a title", "bad");
-    if (!a.classIds.length) return toast("Choose at least one class", "bad");
+    if (publish && !a.classIds.length) return toast(classes.length ? "Tick at least one class to publish to" : "Make a class first (box above), then publish", "bad");
     if (isPaper) { if (!(Number(a.totalMarks) > 0)) return toast("Enter the total marks", "bad"); a.questions = []; }
     else {
-      if (!a.questions.length) return toast("Add at least one question", "bad");
+      if (publish && !a.questions.length) return toast("Add at least one question", "bad");
       for (const [i, q] of a.questions.entries()) {
         const k = key[q.id] || {};
-        if (!String(q.text || "").trim()) return toast(`Question ${i + 1} has no text`, "bad");
-        if (q.type === "mcq" && !(Number.isInteger(k.answer) && q.options[k.answer]?.trim())) return toast(`Question ${i + 1}: tick the correct option`, "bad");
-        if (q.type === "numeric" && (k.answer === undefined || k.answer === "" || isNaN(k.answer))) return toast(`Question ${i + 1}: enter the correct number`, "bad");
-        if (q.type === "short" && !(Array.isArray(k.answer) ? k.answer.length : String(k.answer || "").trim())) return toast(`Question ${i + 1}: enter at least one accepted answer`, "bad");
+        if (publish && !String(q.text || "").trim()) return toast(`Question ${i + 1} has no text`, "bad");
+        if (publish && q.type === "mcq" && !(Number.isInteger(k.answer) && q.options[k.answer]?.trim())) return toast(`Question ${i + 1}: tick the correct option`, "bad");
+        if (publish && q.type === "numeric" && (k.answer === undefined || k.answer === "" || isNaN(k.answer))) return toast(`Question ${i + 1}: enter the correct number`, "bad");
+        if (publish && q.type === "short" && !(Array.isArray(k.answer) ? k.answer.length : String(k.answer || "").trim())) return toast(`Question ${i + 1}: enter at least one accepted answer`, "bad");
         if (q.type !== "mcq") { delete q.options; delete q.profile; if (key[q.id]) { delete key[q.id].wrongWhy; delete key[q.id].tip; } }
         else {
-          q.options = q.options.map(o => o.trim());
+          q.options = (q.options || []).map(o => String(o || "").trim());
           if (key[q.id]?.wrongWhy) key[q.id].wrongWhy = q.options.map((_, j) => j === k.answer ? "" : String(key[q.id].wrongWhy[j] || "").trim());
         }
         if (!q.lesson) delete q.lesson;
@@ -561,7 +574,7 @@ function renderEditor(a, key, classes) {
         classes.length ? classes.map(c => h("label", { class: "check" },
           h("input", { type: "checkbox", checked: a.classIds.includes(c.id), onchange: (e) => {
             a.classIds = e.target.checked ? [...new Set([...a.classIds, c.id])] : a.classIds.filter(x => x !== c.id);
-          } }), c.name)) : h("p", { class: "muted" }, "No active classes.")),
+          } }), c.name)) : quickClass(async () => { classes.splice(0, classes.length, ...(await api.listClasses()).filter(c => !c.archived)); a.classIds = classes.map(c => c.id); renderEditor(a, key, classes); }, "You don't have a class yet. Make one here and this work will go to it.")),
       isPaper ? h("p", { class: "muted small" }, "A paper test has no online questions — you type each student's score into the gradebook.") :
       h("fieldset", {}, h("legend", {}, isTest ? "Test settings (anti-cheating is always on for tests)" : "Settings"),
         h("label", { class: "inline" }, "Time limit (minutes, 0 = none)",
@@ -812,7 +825,7 @@ async function exportGradebookCsv(classId, cls) {
 async function showGradebook(classId) {
   shell(tabs("gradebook"), h("p", { class: "muted" }, "Loading…"));
   const classes = await api.listClasses();
-  if (!classes.length) return shell(tabs("gradebook"), h("p", { class: "empty" }, "Create a class first."));
+  if (!classes.length) return shell(tabs("gradebook"), h("h1", {}, "Gradebook"), quickClass(() => showGradebook(), "The gradebook shows marks for a class. Make a class first."));
   classId = classId || classes.find(c => !c.archived)?.id || classes[0].id;
   const cls = classes.find(c => c.id === classId);
   const { assigns, students, map } = await gradebookData(classId);
