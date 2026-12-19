@@ -6,6 +6,7 @@
 //   • photos come from Wikimedia Commons (free, credited); chemistry diagrams are drawn by the site
 // Script: { title, scenes: [{ say, draw: [{ t: "title"|"text"|"equation"|"list"|"icon"|"arrow"|"photo"|"diagram"|"demo", v }] }] }
 //   demo = an accurate built-in demonstration from wb-demos.js (moving particles, waves, circuits, ray diagrams, cells, graphs…)
+import { createVoice } from "./voice.js";
 const NS = "http://www.w3.org/2000/svg";
 const W = 960, H = 540;
 const INK = ["#1f2a44", "#0b5d66", "#c8423b", "#2457c5", "#7a5c1e"];
@@ -123,6 +124,21 @@ export function addDemos(script, topic) {
 // ------------------------------------------------------------------ making scripts without AI (free, unlimited)
 // split on sentence ends only (keeps numbers like 6.0 × 10²³ and abbreviations like e.g. inside their sentence)
 const sentences = (t) => String(t || "").replace(/\*\*/g, "").replace(/\s+/g, " ").split(/(?<=[.!?])\s+(?=[A-Z0-9"(])/).map(s => s.trim()).filter(s => s.length > 25 && s.length < 260 && /[.!?]$/.test(s));
+/** A short phrase for the board that keeps the meaning of the sentence (no "…" cut-offs). */
+function keyPhrase(sentence, max = 9) {
+  let t = String(sentence).replace(/\([^)]*\)/g, "").replace(/\s+/g, " ").trim().replace(/[.!?]$/, "");
+  const m = t.match(/^(.{2,60}?)\s+(is|are|was|were|means|has|have|can|helps|help|makes|make|uses|use|needs|need|gives|give|causes|cause|carries|carry)\s+(.+)$/i);
+  if (m) {
+    let subj = m[1].split(",")[0].trim();
+    if (/^(it|they|this|these|that)$/i.test(subj)) subj = "";            // "It is…" says nothing on its own
+    const words = subj ? subj.split(" ").slice(-4) : [];
+    const rest = m[3].split(/[,;:]/)[0].split(" ").slice(0, Math.max(3, max - words.length - 1));
+    t = [...words, m[2], ...rest].join(" ");
+    if (!subj) t = m[3].split(/[,;:]/)[0].split(" ").slice(0, max).join(" ");
+  } else t = t.split(/[,;:]/)[0].split(" ").slice(0, max).join(" ");
+  for (let i = 0; i < 2; i++) t = t.replace(/\s+(of|the|a|an|and|or|to|in|on|for|with|by|as|at|from|which|that|is|are|its|their|over|into|through|goes|use|uses|make|makes)$/i, "");
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
 const shorten = (s, n = 7) => { const w = s.replace(/\([^)]*\)/g, "").replace(/[,;:].*$/, "").split(/\s+/).filter(Boolean); return w.slice(0, n).join(" ").replace(/[.,;:]$/, "") + (w.length > n ? "…" : ""); };
 async function wikiText(topic, simple) {
   const host = simple ? "simple.wikipedia.org" : "en.wikipedia.org";
@@ -140,24 +156,25 @@ export async function scriptFromWikipedia(topic, { scenes = 6 } = {}) {
   const paras = src.text.split(/\n+/).map(p => p.trim()).filter(p => p.length > 60);
   const all = paras.flatMap(sentences);
   if (all.length < 2) throw new Error("Not enough to make an animation from. Try a broader topic.");
-  const picked = all.slice(0, Math.max(3, scenes - 1) * 2);
-  const out = [{ say: `Let's learn about ${src.title}.`, draw: [{ t: "title", v: src.title }, { t: "photo", v: src.title }] }];
+  const picked = all.slice(1, Math.max(3, scenes - 1) * 2 + 1);
+  const out = [{ say: `Let's learn about ${src.title}. ${all[0]}`, draw: [{ t: "title", v: src.title }, { t: "text", v: keyPhrase(all[0], 8) }, { t: "photo", v: src.title }] }];
   const demos = demosFor(topic + " " + src.title).slice();
   for (let i = 0; i < picked.length && out.length < scenes; i += 2) {
     const a = picked[i], b = picked[i + 1];
     const say = [a, b].filter(Boolean).join(" ");
-    const draw = [{ t: "text", v: shorten(a, 8) }];
-    if (b) draw.push({ t: "text", v: shorten(b, 8) });
+    const draw = [{ t: "text", v: keyPhrase(a) }];
+    if (b) draw.push({ t: "text", v: keyPhrase(b) });
     if (demos.length) draw.push({ t: "demo", v: demos.shift() });          // an accurate demonstration where one exists
     else { const icon = await iconWordFor(say); if (icon) draw.push({ t: "icon", v: icon }); }
     out.push({ say, draw });
   }
   // finish with key words pulled from the scenes
-  const keys = [...new Set(out.slice(1).flatMap(s => s.draw.filter(d => d.t === "text").map(d => d.v.split(" ").slice(0, 3).join(" ").replace(/…$/, ""))))].slice(0, 4);
+  const keys = [...new Set(out.flatMap(s => s.draw.filter(d => d.t === "text").map(d => d.v.split(" ").slice(0, 4).join(" "))))].slice(0, 4);
   if (keys.length >= 2) out.push({ say: `So remember: ${keys.join(", ")}.`, draw: [{ t: "title", v: "Remember" }, { t: "list", v: keys }] });
   return cleanScript({ title: src.title, scenes: out, source: src.url });
 }
 /** Builds a script from one of the site's chemistry lessons (lesson object from lessons-*.js). */
+export { keyPhrase };
 export function scriptFromLesson(l) {
   const demos = demosFor(l.title + " " + (l.words || ""));
   const scenes = [{ say: l.hook || `Let's learn about ${l.title}.`, draw: [{ t: "title", v: l.title }, ...(l.sections[0]?.dia?.[0] ? [{ t: "diagram", v: l.sections[0].dia[0] }] : [])] }];
@@ -181,7 +198,34 @@ const wrap = (text, max) => {
   return lines.slice(0, 4);
 };
 const sleep = (ms, run) => new Promise(r => { const t0 = performance.now(); const tick = () => { if (!run.alive) return r(); if (run.paused) { requestAnimationFrame(tick); return; } if (performance.now() - t0 >= ms) r(); else requestAnimationFrame(tick); }; tick(); });
+// The marker pen that moves over the board while it writes (set by the player that is drawing).
+let activePen = null;
+function movePenAlong(node, ms, run) {
+  const pen = activePen; if (!pen || !node.isConnected) return;
+  let bb = null; try { bb = node.getBBox(); } catch (e) {}
+  if (!bb || (!bb.width && !bb.height)) return;
+  const isText = node.tagName === "text";
+  let total = 0; try { total = !isText && node.getTotalLength ? node.getTotalLength() : 0; } catch (e) {}
+  // where the drawing is, in board coordinates (nodes may sit inside scaled groups)
+  const ctm = node.getCTM?.(), root = node.ownerSVGElement?.getCTM?.();
+  const toBoard = (x, y) => { if (!ctm || !root) return [x, y]; const m = root.inverse().multiply(ctm); return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f]; };
+  const t0 = performance.now();
+  const step = () => {
+    if (!run.alive || activePen !== pen) return;
+    const k = Math.min(1, (performance.now() - t0) / ms);
+    let x, y;
+    if (isText) { x = bb.x + bb.width * k; y = bb.y + bb.height * (0.72 + 0.12 * Math.sin(k * 40)); }
+    else if (total) { const pt = node.getPointAtLength(total * k); x = pt.x; y = pt.y; }
+    else { x = bb.x + bb.width * k; y = bb.y + bb.height / 2; }
+    const [bx, by] = toBoard(x, y);
+    pen.setAttribute("transform", `translate(${bx} ${by})`);
+    if (k < 1) requestAnimationFrame(step);
+  };
+  pen.style.opacity = 1; step();
+}
+function parkPen() { if (activePen) activePen.setAttribute("transform", `translate(${W + 80} ${H + 80})`); }
 async function drawOn(node, ms, run, fill = true) {
+  movePenAlong(node, ms, run);
   let len = 1200;
   try { len = Math.max(200, (node.getTotalLength ? node.getTotalLength() : 0) || (node.getComputedTextLength ? node.getComputedTextLength() * 4 : 0) || 1200); } catch (e) {}
   node.style.strokeDasharray = len; node.style.strokeDashoffset = len;
@@ -196,7 +240,8 @@ export function createPlayer(container, script, opts = {}) {
   const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "wb-svg", role: "img", "aria-label": script.title || "Whiteboard animation", xmlns: NS });
   const caption = h("div", { class: "wb-caption", "aria-live": "polite" });
   const playBtn = h("button", { class: "btn small", type: "button" }, "Play");
-  const voiceSel = h("select", { class: "wb-voice", "aria-label": "Voice" });
+  const voice = createVoice(opts.api);
+  const voiceSel = voice.picker();
   const speedSel = h("select", { class: "wb-voice", "aria-label": "Speed" }, [["0.85", "Slower"], ["1", "Normal speed"], ["1.15", "Faster"]].map(([v, l]) => h("option", { value: v, selected: v === "1" ? true : null }, l)));
   const sceneLbl = h("span", { class: "muted small" });
   const credit = h("div", { class: "muted small wb-credit" });
@@ -204,36 +249,45 @@ export function createPlayer(container, script, opts = {}) {
   const wrapEl = h("div", { class: "wb" }, h("div", { class: "wb-board" }, svg), caption,
     h("div", { class: "wb-controls" }, playBtn, h("button", { class: "btn small ghost", type: "button", onclick: () => start(0) }, "Restart"), recBtn, sceneLbl, h("span", { class: "grow" }), speedSel, voiceSel), credit);
   container.replaceChildren(wrapEl);
-  let run = { alive: false, paused: false }, voices = [], credits = new Set();
-  const speechOK = "speechSynthesis" in window;
-  const fillVoices = () => {
-    voices = speechOK ? speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)) : [];
-    const pref = voices.findIndex(v => /en[-_](JM|GB|US)/i.test(v.lang));
-    voiceSel.replaceChildren(h("option", { value: "" }, voices.length ? "Voice: default" : "No voice on this device (captions only)"), ...voices.map((v, i) => h("option", { value: i, selected: i === pref ? true : null }, v.name.slice(0, 30))));
-  };
-  if (speechOK) { fillVoices(); speechSynthesis.addEventListener?.("voiceschanged", fillVoices); } else fillVoices();
+  let run = { alive: false, paused: false }, credits = new Set();
   const rate = () => Number(speedSel.value) || 1;
+  speedSel.addEventListener("change", () => { voice.rate = rate(); });
 
-  const speak = (text) => new Promise(res => {
-    const quiet = opts.silent || run.silent;
-    if (quiet || !speechOK || !text || voiceSel.value === "" && !voices.length) return res(sleep(Math.min(9000, (1200 + String(text || "").length * 55) / rate()), run));
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text); u.rate = 0.98 * rate();
-      const v = voices[Number(voiceSel.value)]; if (voiceSel.value !== "" && v) u.voice = v;
-      let done = false; const fin = () => { if (!done) { done = true; res(); } };
-      u.onend = fin; u.onerror = fin;
-      speechSynthesis.speak(u);
-      setTimeout(fin, (3000 + text.length * 90) / rate());
-    } catch (e) { res(); }
-  });
+  // Reads the scene aloud; with the voice off, waits about as long as reading the caption takes.
+  const speak = async (text) => {
+    if (!text) return;
+    if (voice.mode === "off") return sleep(Math.min(9000, (1200 + String(text).length * 55) / rate()), run);
+    const t0 = performance.now();
+    await voice.speak(text);
+    if (performance.now() - t0 < 400) await sleep(Math.min(9000, (800 + String(text).length * 50) / rate()), run); // voice failed quickly: give time to read
+  };
 
+  let pen = null;
+  function makePen() {
+    pen = el("g", { class: "wb-pen", transform: `translate(${W + 80} ${H + 80})`, "pointer-events": "none" });
+    const body = el("g", { transform: "rotate(-35)" }, pen);
+    el("path", { d: "M0 0 L6 -14 L-6 -14 Z", fill: "#1f2a44" }, body);
+    el("rect", { x: -9, y: -84, width: 18, height: 72, rx: 5, fill: "#0b5d66", stroke: "#083f45", "stroke-width": 1.5 }, body);
+    el("rect", { x: -9, y: -98, width: 18, height: 18, rx: 4, fill: "#c8423b" }, body);
+    el("rect", { x: -9, y: -24, width: 18, height: 10, fill: "#e5e7eb" }, body);
+    activePen = pen;
+  }
+  async function erase(run) {
+    if (!svg.childNodes.length || svg.childNodes.length < 4) return;
+    const r = el("rect", { x: -W, y: 0, width: W, height: H, fill: "#fdfdfb" }, svg);
+    const t0 = performance.now();
+    await new Promise(res => { const step = () => { if (!run.alive) return res(); const k = Math.min(1, (performance.now() - t0) / 380); r.setAttribute("x", -W + W * 2 * k); if (k < 1) requestAnimationFrame(step); else res(); }; step(); });
+  }
   function board() {
     svg.replaceChildren();
     if (fontData) el("style", {}, svg).textContent = `@font-face{font-family:'WB Hand';src:url(${fontData}) format('woff2')}`;
     el("rect", { x: 0, y: 0, width: W, height: H, fill: "#fdfdfb" }, svg);
     el("rect", { x: 8, y: 8, width: W - 16, height: H - 16, fill: "none", stroke: "#e5e7eb", "stroke-width": 3, rx: 10 }, svg);
+    if (pen) svg.append(pen);
   }
+  // keep the pen on top of anything newly drawn
+  const keepPenOnTop = new MutationObserver(() => { if (pen && svg.lastChild !== pen && pen.parentNode === svg) svg.append(pen); });
+  keepPenOnTop.observe(svg, { childList: true });
   const textNode = (x, y, str, size, color, anchor = "start") => {
     const t = el("text", { x, y, "font-family": FONT, "font-size": size, fill: color, stroke: color, "stroke-width": 0.8, "text-anchor": anchor, "paint-order": "stroke" }, svg);
     t.textContent = str; return t;
@@ -282,7 +336,9 @@ export function createPlayer(container, script, opts = {}) {
   }
 
   async function drawScene(sc, i) {
+    await erase(run);
     board();
+    if (script.scenes[i + 1]) voice.prefetch(script.scenes[i + 1].say);
     sceneLbl.textContent = `Scene ${i + 1} of ${script.scenes.length}`;
     caption.textContent = sc.say || "";
     const items = (sc.draw || []).slice(0, 6);
@@ -313,16 +369,19 @@ export function createPlayer(container, script, opts = {}) {
       if (y > H - 40) break;
     }
     for (const [k, it] of sides.entries()) { if (!run.alive) return; await sideVisual(it, k, run); }
+    parkPen();
     await narr;
     await sleep(500 / rate(), run);
   }
 
   async function start(from = 0, extra = {}) {
-    run.alive = false; try { speechSynthesis.cancel(); } catch (e) {}
+    run.alive = false; voice.stop();
     await new Promise(r => setTimeout(r, 30));
     run = { alive: true, paused: false, ...extra };
     const mine = run;
     playBtn.textContent = "Pause";
+    makePen(); voice.rate = rate();
+    voice.prefetch(script.scenes[from]?.say); voice.prefetch(script.scenes[from + 1]?.say);
     await Promise.all([loadFont(), loadIcons()]);
     for (let i = from; i < script.scenes.length; i++) { if (!mine.alive) return; await drawScene(script.scenes[i], i); }
     if (mine.alive) { playBtn.textContent = "Play again"; mine.alive = false; caption.textContent = "The end. Press Play to watch again."; opts.onEnd && opts.onEnd(); mine.onDone && mine.onDone(); }
@@ -331,17 +390,18 @@ export function createPlayer(container, script, opts = {}) {
     if (!run.alive) return start(0);
     run.paused = !run.paused;
     playBtn.textContent = run.paused ? "Resume" : "Pause";
-    try { run.paused ? speechSynthesis.pause() : speechSynthesis.resume(); } catch (e) {}
+    run.paused ? voice.pause() : voice.resume();
   });
 
   // Download a video: the board is copied onto a canvas while it plays, with the captions written underneath.
   recBtn?.addEventListener("click", async () => {
-    if (!confirm("This plays the whole animation once while it records, then downloads it as a video. The video has captions; the voice can't be recorded by the browser. Start?")) return;
+    if (!confirm(voice.isNatural() ? "This plays the whole animation once while it records, then downloads it as a video with the voice and captions. Start?" : "This plays the whole animation once while it records, then downloads it as a video with captions. (Choose a Natural voice to include the voice.) Start?")) return;
     await loadFont();
     const c = document.createElement("canvas"); c.width = W; c.height = H + 90;
     const g = c.getContext("2d");
     const stream = c.captureStream(15);
-    const type = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"].find(t => MediaRecorder.isTypeSupported?.(t)) || "";
+    const voiceStream = voice.recordStream(); voiceStream?.getAudioTracks().forEach(t => stream.addTrack(t));
+    const type = (voiceStream ? ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus"] : []).concat(["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"]).find(t => MediaRecorder.isTypeSupported?.(t)) || "";
     const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
     const chunks = []; rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
     let painting = true, busyFrame = false;
@@ -375,7 +435,7 @@ export function createPlayer(container, script, opts = {}) {
 
   board(); loadFont().then(() => { if (!run.alive) { board(); textNode(W / 2, H / 2 - 10, script.title || "Whiteboard lesson", 58, INK[0], "middle"); textNode(W / 2, H / 2 + 50, "Press Play", 32, INK[1], "middle"); } });
   if (script.source) credit.textContent = "Text based on " + script.source.replace(/^https:\/\//, "").replace(/\/wiki\/.*/, "") + " (CC BY-SA).";
-  return { start, stop: () => { run.alive = false; try { speechSynthesis.cancel(); } catch (e) {} } };
+  return { start, stop: () => { run.alive = false; voice.stop(); } };
 }
 
 // demonstration names that are sometimes written as diagrams (only demos can draw these)

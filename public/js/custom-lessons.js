@@ -71,7 +71,7 @@ function blockView(b, api, qState) {
     case "whiteboard": {
       if (!b.script?.scenes?.length) return null;
       const box = h("div", { class: "custom-block" }, h("p", { class: "muted small" }, "Loading whiteboard…"));
-      import("./whiteboard.js").then(m => m.createPlayer(box, b.script)).catch(() => box.replaceChildren(h("p", { class: "muted small" }, "(Couldn't load the whiteboard.)")));
+      import("./whiteboard.js").then(m => m.createPlayer(box, b.script, { api })).catch(() => box.replaceChildren(h("p", { class: "muted small" }, "(Couldn't load the whiteboard.)")));
       return box;
     }
     case "question": {
@@ -185,7 +185,7 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
         ta.value = b.script ? m.scriptToText(b.script) : "# Title of the animation\n\nFirst thing Prof. Atom says.\nWords to write on the board\n- a bullet point\n= H₂ + O₂ → H₂O\n@ leaf";
         if (!b.script) b.script = m.parseTextScript(ta.value);
         ta.addEventListener("input", () => { const sc = m.parseTextScript(ta.value); if (sc) { b.script = sc; touch(); } });
-        const show = () => m.createPlayer(prev, b.script);
+        const show = () => m.createPlayer(prev, b.script, { api: ctx.api });
         prev.replaceChildren(h("button", { class: "btn small secondary", type: "button", onclick: show }, "Preview"));
       });
       body = h("div", {}, field("Script", ta, "One scene per paragraph. First line = what is said. Lines below are written on the board: start with - for a bullet, = for an equation, @ for a picture (e.g. @ heart). Or make one with AI in Teacher tools → Whiteboard animator."), prev);

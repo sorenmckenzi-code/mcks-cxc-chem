@@ -340,12 +340,16 @@ export function renderTeacher(root, ctx, start = {}) {
   let style = start.style || "normal";
   const styles = [["normal", "Step by step"], ["simple", "Simpler"], ["example", "Worked example"], ["fun", "Make it fun"], ["quiz", "Quiz me"]];
   const styleRow = h("div", { class: "style-row" }, h("span", { class: "muted small" }, "Answer style:"), styles.map(([k, lab]) => h("button", { class: "chip-btn" + (k === style ? " on" : ""), type: "button", onclick: (e) => { style = k; styleRow.querySelectorAll(".chip-btn").forEach(b => b.classList.remove("on")); e.currentTarget.classList.add("on"); } }, lab)));
-  const voiceBtn = h("button", { class: "btn tiny ghost", type: "button", onclick: () => { voiceOn = !voiceOn; voiceBtn.textContent = voiceOn ? "Voice: on" : "Voice: off"; if (!voiceOn) try { speechSynthesis.cancel(); } catch (e) {} } }, "Voice: off");
-  if (!("speechSynthesis" in window)) voiceBtn.classList.add("hidden");
+  let voiceMod = null;
+  const voiceBtn = h("button", { class: "btn tiny ghost", type: "button", onclick: async () => {
+    voiceOn = !voiceOn; voiceBtn.textContent = voiceOn ? "Voice: on" : "Voice: off";
+    if (voiceOn && !voiceMod) { try { const m = await import("./voice.js"); voiceMod = m.createVoice(ctx.api); } catch (e) {} }
+    if (!voiceOn) voiceMod?.stop();
+  } }, "Voice: off");
   const fig = h("div", { class: "teacher-fig", html: AVATAR_SVG });
   const say = (text) => {
     fig.classList.add("talking"); clearTimeout(say.t);
-    if (voiceOn) { try { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/\*\*/g, "").replace(/\[\[[^\]]+\]\]/g, "")); u.rate = 1; u.onend = () => fig.classList.remove("talking"); speechSynthesis.speak(u); return; } catch (e) {} }
+    if (voiceOn && voiceMod) { voiceMod.stop(); voiceMod.speak(text).finally(() => fig.classList.remove("talking")); return; }
     say.t = setTimeout(() => fig.classList.remove("talking"), Math.min(6000, 800 + text.length * 20));
   };
   const bubble = (role, content) => { const b = h("div", { class: "msg " + role }, content); thread.append(b); b.scrollIntoView({ behavior: "smooth", block: "end" }); return b; };

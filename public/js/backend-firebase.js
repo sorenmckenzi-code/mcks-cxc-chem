@@ -334,6 +334,16 @@ export const api = {
   }),
 
   // ---------- AI tutor ----------
+  /** Natural AI voice: returns { audio (base64), type, engine }. */
+  async speakAudio(text, opts = {}) {
+    if (!TUTOR_URL) throw new Error("Voice not connected.");
+    const token = await auth.currentUser.getIdToken();
+    const res = await fetch(TUTOR_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ mode: "tts", text, speaker: opts.speaker, engine: opts.engine }) });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.audio) throw new Error(data.error || "The voice is busy.");
+    return data;
+  },
   async askTutor(payload) {
     if (!TUTOR_URL) throw new Error("Tutor not connected.");
     const token = await auth.currentUser.getIdToken();

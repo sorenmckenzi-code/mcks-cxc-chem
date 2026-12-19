@@ -69,7 +69,7 @@ async function whiteboard(box, ctx, opts) {
   const stage = h("div", { class: "wb-stage" });
   const note = h("p", { class: "muted small" });
   let player = null, script = null;
-  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s); scriptBox.value = wb.scriptToText(s); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s, { api: ctx.api }); scriptBox.value = wb.scriptToText(s); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const actions = h("div", { class: "row", hidden: true },
     teacher ? h("button", { class: "btn secondary", type: "button", onclick: (e) => ctx.busy(e.target, async () => {
       const id = await ctx.api.saveMyLesson({ title: script.title, summary: "Whiteboard animation", topic: "", classIds: [], published: false, blocks: [{ type: "whiteboard", script }] });
@@ -109,7 +109,7 @@ async function whiteboard(box, ctx, opts) {
         demoList(),
         h("button", { class: "btn small", type: "button", onclick: () => { const s = wb.parseTextScript(scriptBox.value); if (s) show(s, "Your own script."); else ctx.toast("Write at least one scene", "bad"); } }, "Play my script"))),
     stage, note, actions,
-    h("p", { class: "muted small" }, "Icons: Tabler Icons. Handwriting: Patrick Hand. Photos: Wikimedia Commons (credited under the board). The voice is your device's built-in voice. To share a video, use Download video (captions, no voice) or your device's screen recorder (with voice)."));
+    h("p", { class: "muted small" }, "Icons: Tabler Icons. Handwriting: Patrick Hand. Photos: Wikimedia Commons (credited under the board). The voice is your device's built-in voice. To share a video, use Download video (voice and captions)."));
 }
 
 function demoList() {

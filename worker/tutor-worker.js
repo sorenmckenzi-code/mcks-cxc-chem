@@ -14,6 +14,7 @@ const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken
 let jwksCache = { keys: null, at: 0 };
 const hits = new Map(); // simple per-user rate limit (best effort)
 const imgCount = new Map();
+const ttsHits = new Map(), auraChars = new Map();
 
 export default {
   async fetch(request, env) {
@@ -41,16 +42,49 @@ export default {
       return reply({ error: "Please sign in again." }, 401);
     }
 
-    // 2. Not too many questions at once (30 per 10 minutes per user)
-    const now = Date.now();
-    const list = (hits.get(uid) || []).filter(t => now - t < 600000);
-    if (list.length >= 30) return reply({ error: "You've asked a lot of questions! Take a short break and try again in a few minutes." }, 429);
-    list.push(now); hits.set(uid, list);
-
-    // 3. Build the request for Gemini
     let p;
     try { p = await request.json(); } catch (e) { return reply({ error: "Bad request." }, 400); }
     const cut = (s, n = 1500) => String(s ?? "").slice(0, n);
+    const now = Date.now();
+
+    // Natural voice for the whiteboard and Prof. Atom (its own, larger limit: one request per sentence or scene).
+    if (p.mode === "tts") {
+      if (!env.AI) return reply({ error: "Voice isn't switched on." }, 501);
+      const tl = (ttsHits.get(uid) || []).filter(t => now - t < 600000);
+      if (tl.length >= 150) return reply({ error: "Too many voice requests. Wait a few minutes." }, 429);
+      tl.push(now); ttsHits.set(uid, tl);
+      const text = cut(p.text, 700).replace(/\s+/g, " ").trim();
+      if (!text) return reply({ error: "Nothing to say." }, 400);
+      const day = new Date().toISOString().slice(0, 10), key = uid + day;
+      const used = auraChars.get(key) || 0;
+      const speakers = ["asteria", "luna", "stella", "athena", "hera", "orion", "arcas", "perseus", "angus", "orpheus", "helios", "zeus"];
+      const speaker = speakers.includes(p.speaker) ? p.speaker : "asteria";
+      const toB64 = (buf) => { let bin = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(bin); };
+      // 1) Deepgram Aura: the most natural voice, while this person's daily share lasts
+      if (p.engine !== "melo" && used + text.length <= 1500) {
+        try {
+          const resp = await env.AI.run("@cf/deepgram/aura-1", { text, speaker }, { returnRawResponse: true });
+          if (resp && resp.ok !== false) {
+            const buf = await (resp.arrayBuffer ? resp.arrayBuffer() : new Response(resp).arrayBuffer());
+            if (buf.byteLength > 500) { auraChars.set(key, used + text.length); return reply({ audio: toB64(buf), type: resp.headers?.get?.("content-type") || "audio/mpeg", engine: "aura" }); }
+          }
+        } catch (e) { /* fall through to MeloTTS */ }
+      }
+      // 2) MeloTTS: a natural voice that costs almost nothing, so it can be used without a practical limit
+      try {
+        const out = await env.AI.run("@cf/myshell-ai/melotts", { prompt: text, lang: "en" });
+        const audio = typeof out === "string" ? out : out?.audio;
+        if (audio) return reply({ audio, type: "audio/mpeg", engine: "melo" });
+      } catch (e) {
+        return reply({ error: "The voice is busy.", detail: String(e && e.message).slice(0, 200) }, 502);
+      }
+      return reply({ error: "The voice is busy." }, 502);
+    }
+
+    // 2. Not too many questions at once (30 per 10 minutes per user)
+    const list = (hits.get(uid) || []).filter(t => now - t < 600000);
+    if (list.length >= 30) return reply({ error: "You've asked a lot of questions! Take a short break and try again in a few minutes." }, 429);
+    list.push(now); hits.set(uid, list);
 
     // Picture maker: a few free AI pictures per person per day (best effort count).
     if (p.mode === "image") {

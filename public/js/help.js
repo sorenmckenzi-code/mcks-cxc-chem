@@ -70,7 +70,7 @@ const TEACHER = [
     "Click Make the animation, then Play.",
     "Change any words in “Write or edit the script yourself”, then click Play my script.",
     "Click Save as a lesson to give it to your students.",
-  ], ["Download video saves it with captions. To keep the voice too, use your phone or computer's screen recorder while it plays."]],
+  ], ["Choose a Natural voice (female or male) for a realistic voice. Each sentence is saved on your device after the first play, so replays are instant.", "Download video saves it with the natural voice and captions."]],
   ["Make a PowerPoint", "", [
     "Open Teacher tools and choose PowerPoint maker.",
     "Type a topic, choose the number of slides and click Write the slides.",
