@@ -350,6 +350,7 @@ async function duplicate(a) {
 }
 
 // ------------------------------------------------------------------ editor
+let quizMod = null; // CXC quiz builder (loaded with the editor)
 async function showEditor(aid) {
   shell(tabs("assignments"), h("p", { class: "muted" }, "Loading…"));
   const classes = (await api.listClasses()).filter(c => !c.archived);
@@ -364,6 +365,7 @@ async function showEditor(aid) {
     key = {};
   }
   a.settings = { timeLimitMin: 0, shuffleQuestions: false, shuffleOptions: false, tutor: true, showAnswers: true, ...(a.settings || {}) };
+  try { quizMod = quizMod || await import("./cxc-quiz.js"); } catch (e) { quizMod = null; }
   renderEditor(a, key, classes);
 }
 
@@ -382,12 +384,20 @@ function renderEditor(a, key, classes) {
             onchange: () => { k.answer = j; } }), LETTERS[j]),
         h("input", { type: "text", value: o, placeholder: "Option " + LETTERS[j], oninput: (e) => { q.options[j] = e.target.value; } }),
         q.options.length > 2 ? h("button", { class: "btn tiny ghost", type: "button", onclick: () => {
-          q.options.splice(j, 1);
+          q.options.splice(j, 1); if (Array.isArray(k.wrongWhy)) k.wrongWhy.splice(j, 1);
           if (Number(k.answer) === j) k.answer = undefined; else if (Number(k.answer) > j) k.answer = Number(k.answer) - 1;
           renderEditor(a, key, classes);
         } }, "✕") : null)),
         q.options.length < 6 ? h("button", { class: "btn tiny ghost", type: "button", onclick: () => { q.options.push(""); renderEditor(a, key, classes); } }, "+ option") : null,
         h("p", { class: "muted small" }, "Tick the circle beside the correct answer.")));
+      k.wrongWhy = Array.isArray(k.wrongWhy) ? k.wrongWhy : [];
+      const filled = k.wrongWhy.some(Boolean) || k.tip;
+      body.push(h("details", { class: "why-edit", open: filled ? true : null },
+        h("summary", {}, "Why each wrong answer is wrong (for the after-quiz review)"),
+        h("p", { class: "muted small" }, "Students who pick a wrong option see your note for that option, so they learn exactly what they mixed up. Leave blank and Prof. Atom will explain."),
+        q.options.map((o, j) => Number(k.answer) === j ? null : h("label", {}, `Why ${LETTERS[j]} is wrong`,
+          h("input", { type: "text", value: k.wrongWhy[j] || "", placeholder: o ? `e.g. “${o.slice(0, 40)}” is …` : "", oninput: (e) => { k.wrongWhy[j] = e.target.value; } }))),
+        h("label", {}, "Memory tip (optional)", h("input", { type: "text", value: k.tip || "", placeholder: "e.g. OIL RIG — Oxidation Is Loss, Reduction Is Gain", oninput: (e) => { k.tip = e.target.value; } }))));
     } else if (q.type === "numeric") {
       body.push(h("div", { class: "row" },
         h("label", {}, "Correct answer", h("input", { type: "number", step: "any", value: k.answer ?? "", oninput: (e) => { k.answer = e.target.value === "" ? "" : Number(e.target.value); } })),
@@ -410,9 +420,14 @@ function renderEditor(a, key, classes) {
           h("button", { class: "btn tiny ghost", type: "button", disabled: i === a.questions.length - 1, onclick: () => { [a.questions[i + 1], a.questions[i]] = [a.questions[i], a.questions[i + 1]]; renderEditor(a, key, classes); } }, "↓"),
           h("button", { class: "btn tiny danger", type: "button", onclick: () => { if (confirm("Delete this question?")) { a.questions.splice(i, 1); delete key[q.id]; renderEditor(a, key, classes); } } }, "Delete"))),
       h("label", {}, "Question", h("textarea", { rows: 2, value: q.text || "", oninput: (e) => { q.text = e.target.value; } })),
-      h("label", {}, "Topic (optional)", h("input", { type: "text", value: q.topic || "", placeholder: "e.g. Mole concept", oninput: (e) => { q.topic = e.target.value; } })),
+      h("div", { class: "row wrap" },
+        h("label", { class: "grow" }, "Topic (optional)", h("input", { type: "text", value: q.topic || "", placeholder: "e.g. Mole concept", oninput: (e) => { q.topic = e.target.value; } })),
+        quizMod ? h("label", {}, "Lesson to revise", h("select", { onchange: (e) => { q.lesson = e.target.value; if (e.target.value && !q.topic) { q.topic = quizMod.TOPIC_TITLE[e.target.value]; renderEditor(a, key, classes); } } },
+          h("option", { value: "" }, "— none —"), quizMod.TOPICS.map(t => h("option", { value: t.id, selected: q.lesson === t.id }, `${t.id.slice(1)}. ${t.title}`)))) : null,
+        q.type === "mcq" && quizMod ? h("label", {}, "CSEC profile", h("select", { onchange: (e) => { q.profile = e.target.value; } },
+          Object.entries(quizMod.PROFILE_LABEL).map(([v, l]) => h("option", { value: v, selected: (q.profile || "KC") === v }, l)))) : null),
       ...body,
-      h("label", {}, `Worked explanation (${SITE.tutorName} uses this when a student gets it wrong)`,
+      h("label", {}, q.type === "mcq" ? "Why the correct answer is right (shown to students afterwards)" : `Worked explanation (${SITE.tutorName} uses this when a student gets it wrong)`,
         h("textarea", { rows: 2, value: k.explanation || "", oninput: (e) => { k.explanation = e.target.value; } })));
   };
   const addQ = (type) => { a.questions.push({ id: newId(), type, text: "", marks: type === "numeric" ? 2 : 1, options: type === "mcq" ? ["", "", "", ""] : undefined }); renderEditor(a, key, classes); setTimeout(() => window.scrollTo(0, document.body.scrollHeight), 0); };
@@ -430,7 +445,12 @@ function renderEditor(a, key, classes) {
         if (q.type === "mcq" && !(Number.isInteger(k.answer) && q.options[k.answer]?.trim())) return toast(`Question ${i + 1}: tick the correct option`, "bad");
         if (q.type === "numeric" && (k.answer === undefined || k.answer === "" || isNaN(k.answer))) return toast(`Question ${i + 1}: enter the correct number`, "bad");
         if (q.type === "short" && !(Array.isArray(k.answer) ? k.answer.length : String(k.answer || "").trim())) return toast(`Question ${i + 1}: enter at least one accepted answer`, "bad");
-        if (q.type !== "mcq") delete q.options; else q.options = q.options.map(o => o.trim());
+        if (q.type !== "mcq") { delete q.options; delete q.profile; if (key[q.id]) { delete key[q.id].wrongWhy; delete key[q.id].tip; } }
+        else {
+          q.options = q.options.map(o => o.trim());
+          if (key[q.id]?.wrongWhy) key[q.id].wrongWhy = q.options.map((_, j) => j === k.answer ? "" : String(key[q.id].wrongWhy[j] || "").trim());
+        }
+        if (!q.lesson) delete q.lesson;
         if (q.type !== "numeric") delete q.unit;
       }
     }
@@ -481,6 +501,16 @@ function renderEditor(a, key, classes) {
           h("li", {}, "No tutor help during the test. Results stay hidden until you click “Release results”.")) : null)),
     isPaper ? null : h("div", {},
       h("div", { class: "page-head" }, h("h2", {}, `Questions (${a.questions.length}) · ${a.questions.reduce((s, q) => s + (Number(q.marks) || 1), 0)} marks`),
+        h("div", { class: "row tight wrap" },
+        quizMod ? h("button", { class: "btn small", type: "button", onclick: () => quizMod.openQuizBuilder({
+          api, tutorAvailable: api.tutorAvailable, toast,
+          onAdd: (items, opts) => {
+            for (const { q, k } of items) { a.questions.push(q); key[q.id] = k; }
+            if (!a.title.trim() && opts.title) a.title = opts.title;
+            if (opts.timeLimitMin) a.settings.timeLimitMin = opts.timeLimitMin;
+            toast(`Added ${items.length} question${items.length === 1 ? "" : "s"}` + (opts.timeLimitMin ? ` · time limit set to ${opts.timeLimitMin} min` : ""), "good");
+            renderEditor(a, key, classes);
+          } }) }, "Build a CXC quiz") : null,
         h("button", { class: "btn small secondary", type: "button", onclick: () => {
           if (a.questions.length && !confirm("Add the sample CSEC questions to the end of this list?")) return;
           for (const q of SAMPLE_QUIZ.questions) {
@@ -490,7 +520,7 @@ function renderEditor(a, key, classes) {
           }
           if (!a.title) a.title = SAMPLE_QUIZ.title;
           renderEditor(a, key, classes);
-        } }, "Load sample CSEC questions")),
+        } }, "Load sample CSEC questions"))),
       a.questions.map(qCard),
       h("div", { class: "card add-q" }, h("span", {}, "Add a question:"),
         h("button", { class: "btn small ghost", type: "button", onclick: () => addQ("mcq") }, "+ Multiple choice"),
@@ -530,6 +560,15 @@ async function showSubmissions(aid) {
   const { a, key, subs, students } = await loadMarked(aid);
   const byUid = Object.fromEntries(subs.map(s => [s.uid, s]));
   const limit = a.settings?.timeLimitMin || 0;
+  const prog = Object.fromEntries((a.type === "paper" || !api.listProgress ? [] : await api.listProgress(aid).catch(() => [])).map(p => [p.uid, p]));
+  // "Mastered": of the questions a student got wrong, how many they then learned and passed a check question on
+  const mastery = (sub) => {
+    if (sub?.status !== "submitted") return "";
+    const missed = a.questions.filter(q => (sub.marks?.[q.id] ?? 0) < (Number(q.marks) || 1)).map(q => q.id);
+    if (!missed.length) return "—";
+    const got = missed.filter(id => prog[sub.uid]?.mastered?.[id]).length;
+    return h("span", { class: "chip " + (got === missed.length ? "green" : got ? "amber" : "grey"), title: "Questions the student got wrong, then learned and passed a check question on" }, `${got} / ${missed.length}`);
+  };
 
   if (a.type === "paper") {
     const inputs = [];
@@ -572,6 +611,7 @@ async function showSubmissions(aid) {
       h("td", { class: over ? "warn" : "" }, taken !== null ? `${taken} min${over ? " ⚠ over time" : ""}` : ""),
       h("td", { class: leaves ? "warn" : "" }, sub ? (leaves ? `⚠ ${leaves}` : "0") : ""),
       h("td", {}, sub?.needsReview?.length ? h("span", { class: "chip amber" }, `Check ${sub.needsReview.length}`) : ""),
+      h("td", {}, mastery(sub)),
       h("td", { class: "actions" },
         sub?.status === "submitted" ? h("button", { class: "btn tiny", onclick: () => showReview(aid, sub.id) }, "View / mark") : null,
         sub?.status === "submitted" ? h("button", { class: "btn tiny ghost", onclick: () => doPrint([printSheet(a, key, sub, s)]) }, "Print") : null,
@@ -601,7 +641,7 @@ async function showSubmissions(aid) {
         } }, a.resultsReleased ? "Hide results" : "Release results to students") : null)),
     a.type === "test" ? h("p", { class: "muted small" }, "“Left screen” counts how many times a student switched tabs, left full-screen or clicked away during the test. Open a student to see exact times.") : null,
     h("div", { class: "card scroll-x" }, h("table", { class: "table" },
-      h("thead", {}, h("tr", {}, ["Student", "Class", "Status", "Score", "%", "Time", "Left screen", "Review", ""].map(x => h("th", {}, x)))),
+      h("thead", {}, h("tr", {}, ["Student", "Class", "Status", "Score", "%", "Time", "Left screen", "Review", "Fixed mistakes", ""].map(x => h("th", {}, x)))),
       h("tbody", {}, rows))));
 }
 
@@ -978,6 +1018,12 @@ async function showResults(aid) {
   const avHolder = h("div", { class: "side-avatar" });
   let av;
   let history = [], current = null;
+  // "Teach until I understand" review for every question the student missed
+  let rv = null;
+  try {
+    rv = await (await import("./review.js")).setupReview({ a, sub: { ...sub, marks: sub.marks || m.marks }, key, api, toast, tutorName: SITE.tutorName,
+      aiOn: tutorOn && api.tutorAvailable, askAI: (payload) => api.askTutor(payload), openLesson: (id) => showLesson(id) });
+  } catch (e) { console.warn("review", e); }
 
   const card = (q, i) => {
     const r = m.results[q.id];
@@ -985,13 +1031,14 @@ async function showResults(aid) {
     const full = Number(q.marks) || 1;
     const marks = sub.marks?.[q.id] ?? r.marks;
     const state = marks === full ? "right" : marks === 0 ? (r.needsReview && !sub.markedAt ? "check" : "wrong") : "check";
-    return h("div", { class: "card review-q " + state },
+    const pending = state === "check" && r.needsReview && !sub.markedAt;
+    const el = h("div", { class: "card review-q " + state },
       h("div", { class: "review-head" }, h("span", { class: "q-num" }, i + 1), h("span", { class: "grow" }, q.text),
         h("span", { class: "mark-badge " + state }, (state === "right" ? "✔ " : state === "wrong" ? "✘ " : "? ") + `${marks}/${full}`)),
       h("div", {}, "Your answer: ", h("strong", {}, formatAnswer(q, sub.answers?.[q.id]))),
       state !== "right" ? h("div", {}, "Correct answer: ", h("strong", {}, formatCorrect(q, k))) : null,
       state === "check" && r.needsReview ? h("div", { class: "muted small" }, "Your teacher will check this answer.") : null,
-      k?.explanation && state !== "right" ? h("details", {}, h("summary", {}, "Show worked answer"), h("p", {}, k.explanation)) : null,
+      k?.explanation && state !== "right" && !(rv && !pending) ? h("details", {}, h("summary", {}, "Show worked answer"), h("p", {}, k.explanation)) : null,
       state !== "right" && tutorOn ? h("button", { class: "btn small secondary", onclick: async () => {
         current = { ...tutorQuestion(q), studentAnswer: formatAnswer(q, sub.answers?.[q.id]), correctAnswer: formatCorrect(q, k), explanation: k?.explanation || "" };
         history = [];
@@ -999,14 +1046,16 @@ async function showResults(aid) {
         const text = await askTutor(av, { mode: "explain", ...current });
         history.push({ role: "tutor", text });
         av.say(text, { allowFollowUp: true });
-      } }, `🧪 Ask ${SITE.tutorName} why`) : null);
+      } }, rv && !pending ? `Ask ${SITE.tutorName} your own question about it` : `Ask ${SITE.tutorName} why`) : null);
+    if (rv && state !== "right" && !pending) el.insertBefore(rv.panel(q, el), el.lastChild?.tagName === "BUTTON" ? el.lastChild : null);
+    return el;
   };
   const wrong = a.questions.filter(q => (sub.marks?.[q.id] ?? m.results[q.id].marks) < (Number(q.marks) || 1)).length;
   shell(back,
     h("div", { class: "page-head" }, h("div", {}, h("h1", {}, a.title),
       h("p", { class: "score-line" }, `${score} / ${total} · ${pct(score, total)}%`),
       !sub.markedAt && m.needsReview.length ? h("p", { class: "muted small" }, "Some short answers will be checked by your teacher, so your score may go up.") : null)),
-    h("div", { class: "take-layout" }, h("div", { class: "take-main" }, a.questions.map(card)), avHolder));
+    h("div", { class: "take-layout" }, h("div", { class: "take-main" }, rv?.header, a.questions.map(card)), avHolder));
   av = new Avatar(avHolder);
   av.onAsk = async (msg) => {
     if (!current) { av.say("Click “Ask why” on one of your questions first, then ask me anything about it."); return; }
@@ -1015,7 +1064,7 @@ async function showResults(aid) {
     history.push({ role: "tutor", text });
     av.say(text, { allowFollowUp: true });
   };
-  av.say(wrong === 0 ? "Perfect score! Brilliant work." : `You got ${a.questions.length - wrong} of ${a.questions.length} fully right. Click “Ask ${SITE.tutorName} why” on any question you missed and I'll explain it step by step.`);
+  av.say(wrong === 0 ? "Perfect score! Brilliant work." : (rv?.missed ? `You got ${a.questions.length - wrong} of ${a.questions.length} fully right. Let's fix the rest together: work through each red question — read why, then show me you understand with a check question.` : `You got ${a.questions.length - wrong} of ${a.questions.length} fully right. Click “Ask ${SITE.tutorName} why” on any question you missed and I'll explain it step by step.`));
 }
 
 // ------------------------------------------------------------------ start

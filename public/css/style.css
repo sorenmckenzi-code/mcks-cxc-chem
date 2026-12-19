@@ -338,3 +338,48 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
   .editor-actions { padding: .5rem 0; gap: .4rem; position: static; border-top: 0; }
   .editor-actions .muted { flex-basis: 100%; order: 5; }
 }
+
+/* ---------- CXC quiz builder ---------- */
+.cxcq-overlay { align-items: flex-start; overflow-y: auto; background: rgba(15,23,42,.6); }
+.cxcq { background: #fff; border-radius: var(--radius); padding: 1.2rem 1.4rem; width: min(820px, 100%); margin: 2rem auto; box-shadow: var(--shadow); }
+.cxcq-head { display: flex; align-items: center; justify-content: space-between; } .cxcq-head h2 { margin: 0; }
+.cxcq-tabs { display: flex; gap: .3rem; border-bottom: 1px solid var(--line); margin: .8rem 0; }
+.cxcq-tabs button { background: none; border: 0; border-bottom: 3px solid transparent; padding: .5rem .8rem; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.cxcq-tabs button.on { color: var(--brand); border-bottom-color: var(--brand); }
+.cxcq-unit { margin: .6rem 0; } .cxcq-unit legend { font-weight: 700; }
+.cxcq-topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .1rem .8rem; }
+.cxcq-topics .check { font-size: .92rem; }
+.cxcq-opts { margin: .8rem 0; } .row.end { justify-content: flex-end; margin-top: .8rem; }
+.cxcq-preview { margin-top: .8rem; } .cxcq-item.off { opacity: .5; }
+.cxcq-item ol { margin: .4rem 0 .2rem 1.6rem; } .cxcq-item li.right { color: var(--good); font-weight: 600; }
+.why-edit { margin: .6rem 0; background: var(--bg); border-radius: 8px; padding: .5rem .8rem; }
+.why-edit summary { cursor: pointer; font-weight: 600; color: var(--brand); }
+.linkish.small { font-size: .82rem; font-weight: 500; }
+
+/* ---------- Fix my mistakes (teach until I understand) ---------- */
+.fix-head { border-left: 6px solid var(--brand); }
+.fix-bar { height: 10px; background: var(--line); border-radius: 999px; overflow: hidden; margin: .6rem 0 .3rem; }
+.fix-bar-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--brand-2), #22c55e); transition: width .5s; }
+.fix { margin-top: .7rem; display: grid; gap: .55rem; }
+.fix-box { border-radius: 10px; padding: .6rem .85rem; background: var(--bg); border: 1px solid var(--line); }
+.fix-box > strong { display: block; font-size: .82rem; text-transform: uppercase; letter-spacing: .03em; margin-bottom: .15rem; }
+.fix-box.good { background: var(--good-soft); border-color: #bbf7d0; } .fix-box.good > strong { color: var(--good); }
+.fix-box.bad { background: var(--bad-soft); border-color: #fecaca; } .fix-box.bad > strong { color: var(--bad); }
+.fix-box.tip { background: var(--amber-soft); border-color: #fde68a; } .fix-box.tip > strong { color: var(--amber); }
+.fix-box.teach { background: var(--blue-soft); border-color: #bfdbfe; } .fix-box.teach > strong { color: var(--blue); }
+.fix-box.fixcheck { background: #fff; border: 2px solid var(--brand-2); } .fix-box.fixcheck > strong { color: var(--brand); }
+.fix-box .rich p:first-child { margin-top: 0; } .fix-box .rich p:last-child { margin-bottom: 0; }
+.fix-box .dia { margin-top: .5rem; }
+.fix-learn { display: grid; gap: .55rem; } .fix-learn > .btn { justify-self: start; }
+.fix-pic summary { cursor: pointer; color: var(--brand); font-weight: 600; font-size: .9rem; }
+.fix-opts { display: grid; gap: .4rem; margin-top: .4rem; }
+.fix-opt { text-align: left; background: #fff; border: 1.5px solid var(--line); border-radius: 10px; padding: .55rem .8rem; font: inherit; cursor: pointer; }
+.fix-opt:hover:not(:disabled) { border-color: var(--brand-2); background: var(--brand-soft); }
+.fix-opt.no { border-color: #ef4444; background: var(--bad-soft); } .fix-opt:disabled { cursor: default; }
+.fix-actions { display: flex; flex-wrap: wrap; gap: .5rem; } .fix-actions .btn { margin-top: 0; }
+.btn.good { background: var(--good); border-color: var(--good); }
+.fix-done { background: var(--good-soft); color: var(--good); border-radius: 10px; padding: .6rem .85rem; }
+.fix-done .rich { color: var(--ink); }
+.review-q.mastered { border-left-color: #22c55e; }
+@media (max-width: 700px) { .cxcq { padding: 1rem; margin: .5rem auto; } .fix-actions .btn { flex: 1 1 100%; } }
+.q-edit .row > label.grow { flex: 1 1 220px; }

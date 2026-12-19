@@ -81,6 +81,17 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
 
+    // ---------- "teach until I understand" progress (id = assignmentId_studentUid) ----------
+    match /progress/{pid} {
+      allow get: if isStudent() && pid.split('_')[1] == request.auth.uid;
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+      allow create, update: if isStudent()
+        && pid == request.resource.data.aid + '_' + request.auth.uid
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.teacherUid == me().teacherUid
+        && request.resource.data.keys().hasOnly(['aid', 'uid', 'teacherUid', 'classId', 'mastered', 'attempts', 'updatedAt']);
+    }
+
     // ---------- students' answers ----------
     match /submissions/{sid} {
       // A student may look up their own (id = assignmentId_studentUid)

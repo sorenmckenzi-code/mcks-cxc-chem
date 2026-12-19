@@ -201,6 +201,22 @@ export const api = {
       submittedAt: serverTimestamp(), answers: {},
     });
   }),
+  // "Teach until I understand" progress: progress/{aid}_{uid}
+  async getMyProgress(aid) {
+    const u = me();
+    try { return out(await getDoc(doc(db, "progress", aid + "_" + u.uid))); } catch (e) { return null; }
+  },
+  saveMyProgress: wrap(async (a, data) => {
+    const u = me();
+    await setDoc(doc(db, "progress", a.id + "_" + u.uid), {
+      aid: a.id, uid: u.uid, teacherUid: a.teacherUid, classId: u.classId || "",
+      mastered: data.mastered || {}, attempts: data.attempts || {}, updatedAt: serverTimestamp(),
+    });
+  }),
+  listProgress: wrap(async (aid) => {
+    const t = teacher();
+    return all(query(collection(db, "progress"), where("teacherUid", "==", t.uid), where("aid", "==", aid)));
+  }),
   async getMySubmission(aid) {
     const u = me();
     try { return out(await getDoc(doc(db, "submissions", aid + "_" + u.uid))); } catch (e) { return null; }

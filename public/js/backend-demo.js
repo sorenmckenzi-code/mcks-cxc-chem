@@ -202,6 +202,14 @@ export const api = {
       score: Number(score), total: Number(a.totalMarks) || 0, submittedAt: Date.now(), answers: {} };
     save();
   },
+  async getMyProgress(aid) { const u = me(); return clone((load().progress || {})[aid + "_" + u.uid]) || null; },
+  async saveMyProgress(a, data) {
+    const u = me(), db = load(); db.progress = db.progress || {};
+    db.progress[a.id + "_" + u.uid] = { id: a.id + "_" + u.uid, aid: a.id, uid: u.uid, teacherUid: a.teacherUid, classId: u.classId || "",
+      mastered: clone(data.mastered || {}), attempts: clone(data.attempts || {}), updatedAt: Date.now() };
+    save();
+  },
+  async listProgress(aid) { const t = teacher(); return clone(Object.values(load().progress || {}).filter(p => p.aid === aid && p.teacherUid === t.uid)); },
   async getMySubmission(aid) { const u = me(); return clone(load().submissions[aid + "_" + u.uid]) || null; },
   async startSubmission(a, order) {
     const u = me(), db = load();
