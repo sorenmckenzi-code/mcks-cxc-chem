@@ -109,7 +109,7 @@ async function whiteboard(box, ctx, opts) {
         demoList(),
         h("button", { class: "btn small", type: "button", onclick: () => { const s = wb.parseTextScript(scriptBox.value); if (s) show(s, "Your own script."); else ctx.toast("Write at least one scene", "bad"); } }, "Play my script"))),
     stage, note, actions,
-    h("p", { class: "muted small" }, "Icons: Tabler Icons. Handwriting: Patrick Hand. Photos: Wikimedia Commons (credited under the board). The voice is your device's built-in voice. To share a video, use Download video (voice and captions)."));
+    h("p", { class: "muted small" }, "Icons: Tabler Icons. Handwriting: Patrick Hand. Photos: Wikimedia Commons (credited under the board). Natural voices are made by the site's AI helper; device voices are built into your phone or computer. To share a video, use Download video (voice and captions)."));
 }
 
 function demoList() {
