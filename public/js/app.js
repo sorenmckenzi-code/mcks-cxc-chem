@@ -2,6 +2,7 @@ import { SITE, firebaseConfig } from "./config.js";
 import { markSubmission, markQuestion, formatAnswer, formatCorrect, pct, shuffled, isAnswered, LETTERS } from "./marking.js";
 import { SAMPLE_QUIZ } from "./sample-quiz.js";
 import { Avatar, localTutor } from "./avatar.js";
+import * as motion from "./motion.js";
 import { SUBJECTS, SUBJECT, subjectOf, subjectImage, topicsFor, TOPIC_INDEX } from "./subjects.js";
 
 let api;
@@ -87,7 +88,7 @@ function leaveEvents(sub) {
 // ------------------------------------------------------------------ shell
 function logoMark() {
   const span = h("span", { class: "logo", "aria-hidden": "true" });
-  span.innerHTML = '<svg viewBox="0 0 40 40" width="34" height="34"><rect width="40" height="40" rx="8" fill="#2a8c94"/><path d="M20 8l10.4 6v12L20 32 9.6 26V14z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><circle cx="20" cy="20" r="4.2" fill="none" stroke="#fff" stroke-width="2"/></svg>';
+  span.innerHTML = '<svg viewBox="0 0 40 40" width="34" height="34"><rect width="40" height="40" rx="8" fill="#14213d"/><path d="M20 8l10.4 6v12L20 32 9.6 26V14z" fill="none" stroke="#fff" stroke-width="2.4" stroke-linejoin="round"/><circle cx="20" cy="20" r="4.2" fill="none" stroke="#f2b705" stroke-width="2"/></svg>';
   return span;
 }
 function shell(...content) {
@@ -112,7 +113,7 @@ function shell(...content) {
         h("button", { class: "btn tiny ghost", onclick: async () => { if (confirm("Reset all demo data?")) { await api.resetDemo(); toast("Demo data reset"); } } }, "Reset demo"))
     : null;
   root.replaceChildren(banner || "", header, h("main", { class: "container" }, ...content));
-  window.scrollTo(0, 0);
+  motion.toTop();
 }
 function tabs(active) {
   const t = (id, label, go) => h("button", { class: "tab" + (active === id ? " active" : ""), onclick: go }, label);
@@ -234,16 +235,15 @@ function showLogin() {
       h("button", { class: "btn", onclick: () => api.demoLogin("teacher") }, "Enter as the teacher"),
       h("button", { class: "btn secondary", onclick: () => api.demoLogin("student") }, "Enter as a student"))) : null;
 
-  const subjectCards = h("section", { class: "subject-cards" }, SUBJECTS.map(sj => h("div", { class: "subject-card", style: `--c:${sj.color}` },
-    h("div", { class: "subject-art", style: `background-image:url(${subjectImage(sj.id)}), linear-gradient(135deg, ${sj.color}, #0f2440)` }),
-    h("div", { class: "subject-body" }, h("div", { class: "subject-name" }, sj.name), h("div", { class: "muted small" }, sj.blurb)))));
-  shell(h("section", { class: "banner" },
-      h("div", { class: "banner-text" },
-        h("p", { class: "eyebrow" }, "CSEC Sciences · " + SITE.school),
-        h("h1", {}, SITE.title),
-        h("p", { class: "lead" }, `Lessons, classwork, homework, tests and past CXC papers for every science subject, with ${SITE.tutorName} on hand to explain anything you get wrong.`))),
-    demo, h("div", { class: "grid2" }, studentForm, teacherForm), err,
-    h("h2", { class: "subjects-title" }, "Subjects"), subjectCards);
+  const hero = h("section", { class: "hero" },
+    h("div", { class: "hero-copy" },
+      h("h1", { class: "hero-title" }, "Science for CSEC, in one place."),
+      h("p", { class: "hero-lead" }, `Lessons, homework, tests and past papers for seven CSEC science subjects. If you get something wrong, ${SITE.tutorName} explains it again, as many times as you need.`)),
+    h("div", { class: "hero-strip" }, SUBJECTS.map(sj => h("figure", { style: `--c:${sj.color}` },
+      h("img", { src: subjectImage(sj.id), alt: "", loading: "eager", decoding: "async" }),
+      h("figcaption", { title: sj.blurb }, sj.name)))));
+  shell(hero, demo, h("div", { class: "grid2 login-grid" }, studentForm, teacherForm), err);
+  motion.heroReveal(hero);
 }
 
 // ================================================================== TEACHER
@@ -360,7 +360,7 @@ async function showClass(classId) {
 
 function printSlips(cls, students) {
   const sheet = h("div", { class: "slips" }, students.map(s => h("div", { class: "slip" },
-    h("div", { class: "slip-head" }, SITE.title + " — " + SITE.school),
+    h("div", { class: "slip-head" }, SITE.title),
     h("div", { class: "slip-name" }, s.name),
     h("div", { class: "muted small" }, cls.name),
     h("table", {}, h("tr", {}, h("td", {}, "Website"), h("td", { class: "mono" }, loginUrl())),
@@ -759,7 +759,7 @@ function printSheet(a, key, sub, student) {
   const ev = leaveEvents(sub);
   return h("div", { class: "sheet" },
     h("div", { class: "sheet-head" },
-      h("div", {}, h("div", { class: "sheet-school" }, SITE.school), h("div", { class: "sheet-title" }, a.title),
+      h("div", {}, h("div", { class: "sheet-school" }, SITE.title), h("div", { class: "sheet-title" }, a.title),
         h("div", {}, `Name: `, h("strong", {}, student?.name || sub.name || ""), student?.className ? `   Class: ${student.className}` : ""),
         h("div", { class: "small" }, `Submitted: ${fmtDateTime(sub.submittedAt)}`)),
       h("div", { class: "score-box" }, h("div", { class: "score-big" }, `${score}/${total}`), h("div", {}, pct(score, total) + "%"))),
@@ -1164,6 +1164,7 @@ async function start() {
   window.addEventListener("error", (e) => report(e.message, e.error?.stack));
   window.addEventListener("unhandledrejection", (e) => report(String(e.reason?.message || e.reason), e.reason?.stack));
 
+  (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => motion.start());
   api.onAuth(async (u) => {
     user = u;
     learnMod?.lessonsChanged(); // never show one person's lesson list to the next person on this device

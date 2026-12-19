@@ -428,3 +428,86 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 @media (max-width: 700px) { .wiki { flex-direction: column; } .subject-switch { max-width: 9rem; } .who-name { display: none; } }
 .subject-banner { border-radius: var(--radius); padding: 2rem 1.6rem; color: #fff; background-size: cover; background-position: center; margin: .5rem 0 1rem; }
 .subject-banner h1 { margin: 0 0 .3rem; color: #fff; } .subject-banner p { margin: 0; max-width: 40rem; opacity: .92; }
+
+/* =====================================================================
+   Identity (Dec 2026): an exercise-book look.
+   Ink-blue type on cool paper, a red margin rule as the one recurring mark,
+   Bricolage Grotesque for headings, Atkinson Hyperlegible (made for easy reading) for everything else.
+   ===================================================================== */
+:root {
+  --bg: #f2f4f6; --card: #ffffff; --ink: #14213d; --muted: #5b6577; --line: #dde2e8;
+  --rule: #c9d6e6; --margin: #c8423b;
+  --brand: #0b5d66; --brand-2: #23838c; --brand-soft: #e2eff0; --navy: #14213d;
+  --radius: 6px; --shadow: none;
+  --display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+}
+body { font-family: "Atkinson Hyperlegible", "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif; font-size: 16.5px; line-height: 1.55; }
+h1, h2, h3, .brand-title, .tool-name, .lesson-title, .assign-title, .class-name, .subject-name { font-family: var(--display); letter-spacing: -.01em; }
+h1 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); font-weight: 800; line-height: 1.12; }
+h2 { font-size: 1.3rem; font-weight: 650; } h3 { font-weight: 650; }
+::selection { background: #fde7a6; }
+:focus-visible { outline: 3px solid #f2b705; outline-offset: 2px; }
+
+/* header: paper, not a dark slab */
+.topbar { background: #fff; color: var(--ink); border-bottom: 1px solid var(--line); box-shadow: inset 0 -3px 0 -1px var(--margin); padding: .6rem 1.2rem; }
+.brand-title { font-weight: 800; font-size: 1.15rem; } .brand-sub { color: var(--muted); opacity: 1; }
+.who .btn.ghost { color: var(--ink); border-color: var(--line); }
+.subject-switch { background: #fff; color: var(--ink); border: 1.5px solid var(--line); font-weight: 700; }
+.logo rect, .logo .logo-bg { fill: var(--ink); }
+
+/* tabs: plain words, ink underline */
+.tabs { border-bottom: 1px solid var(--line); gap: .1rem; margin: .6rem 0 1.2rem; }
+.tab { font-weight: 700; color: var(--muted); padding: .65rem .85rem; border-bottom-width: 3px; }
+.tab:hover { color: var(--ink); }
+.tab.active { color: var(--ink); border-bottom-color: var(--margin); }
+
+/* surfaces: borders instead of floaty shadows; panels square-ish, chips round */
+.card, .lesson-card, .tool-card, .class-card, .subject-card { box-shadow: none; border-radius: var(--radius); }
+.card { border-color: var(--line); }
+.btn { border-radius: 6px; font-weight: 700; }
+.btn.secondary { background: var(--brand-soft); border-color: var(--brand-soft); }
+.btn.ghost { border-color: #b9cfd2; }
+input[type=url], input[type=search], input[type=text], input[type=email], input[type=password], input[type=number], input[type=date], textarea, select { border-radius: 6px; border-color: #c5ccd6; }
+.empty { border-style: solid; border-width: 1px; background: #fff; }
+
+/* section headings: sentence case with the red margin mark, no shouty labels */
+.unit-title { text-transform: none; letter-spacing: -.005em; font-family: var(--display); font-weight: 650; font-size: 1.15rem; color: var(--ink); padding-left: .7rem; border-left: 3px solid var(--margin); }
+.lesson-hero .eyebrow, .banner-text .eyebrow, .eyebrow { text-transform: none; letter-spacing: 0; font-size: .9rem; font-weight: 700; color: var(--muted); }
+.lesson-hero { border-left: 3px solid var(--margin); padding-left: 1rem; }
+.lesson-num { border-radius: 4px; font-family: var(--display); }
+
+/* lesson pages read like a ruled page */
+.lesson-sec { background: #fff linear-gradient(90deg, transparent 2.1rem, var(--margin) 2.1rem, var(--margin) calc(2.1rem + 1px), transparent calc(2.1rem + 1px)) no-repeat; padding-left: 3rem; }
+.sec-num { background: none !important; color: var(--margin) !important; font-family: var(--display); }
+
+/* ---------- front page ---------- */
+.hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 2rem; align-items: center; margin: 1.4rem 0 1.6rem; padding: 2.2rem 1.6rem 2.2rem 3.2rem; background:
+  linear-gradient(90deg, transparent 2.2rem, var(--margin) 2.2rem, var(--margin) calc(2.2rem + 1.5px), transparent calc(2.2rem + 1.5px)),
+  repeating-linear-gradient(180deg, transparent 0 31px, var(--rule) 31px 32px), #fff; border: 1px solid var(--line); border-radius: var(--radius); }
+.hero-title { font-size: clamp(2.1rem, 4.6vw, 3.6rem); line-height: 1.02; letter-spacing: -.03em; margin: 0 0 1rem; color: var(--ink); }
+.hero-lead { font-size: 1.1rem; max-width: 30rem; color: #39445a; margin: 0; }
+.hero-strip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .45rem; height: 340px; }
+.hero-strip figure { margin: 0; position: relative; overflow: hidden; border-radius: 4px; background: var(--c); }
+.hero-strip figure:nth-child(even) { margin-top: 2.2rem; } .hero-strip figure:nth-child(odd) { margin-bottom: 2.2rem; }
+.hero-strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.hero-strip figcaption { position: absolute; inset: 0 auto 0 0; padding: .6rem .45rem; font-family: var(--display); font-weight: 650; font-size: .82rem; line-height: 1.1; color: #fff; writing-mode: vertical-rl; transform: rotate(180deg); background: linear-gradient(270deg, rgba(10,20,40,.7), transparent); width: 2.1rem; }
+.login-grid .login-card h2 { margin-top: .2rem; }
+.demo-card { background: #fffbea; border-color: #f2df9b; }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; padding: 1.6rem 1rem 1.4rem 2.6rem; background-position: 0 0; }
+  .hero { background: linear-gradient(90deg, transparent 1.6rem, var(--margin) 1.6rem, var(--margin) calc(1.6rem + 1.5px), transparent calc(1.6rem + 1.5px)), repeating-linear-gradient(180deg, transparent 0 31px, var(--rule) 31px 32px), #fff; }
+  .hero-strip { height: 190px; gap: .3rem; }
+  .hero-strip figure:nth-child(n) { margin: 0; }
+  .hero-strip figcaption { font-size: .68rem; }
+}
+
+/* subject banner on lesson lists */
+.subject-banner { border-radius: var(--radius); }
+
+/* quieter chips */
+.chip { font-weight: 700; border-radius: 4px; }
+.demo-banner { background: #fff4cc; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+.hero-lead { line-height: 32px; }
+.tab { padding: .6rem .7rem; font-size: .96rem; }

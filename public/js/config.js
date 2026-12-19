@@ -5,7 +5,7 @@
 
 export const SITE = {
   title: "MCK Schools Hub",          // shown at the top of every page
-  school: "Happy Grove High School", // shown under the title
+  school: "CSEC science classes",    // short line shown under the title (no school name)
   tutorName: "Prof. Atom",           // the avatar's name
 };
 
