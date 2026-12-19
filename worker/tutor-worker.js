@@ -60,23 +60,18 @@ export default {
       const speakers = ["asteria", "luna", "stella", "athena", "hera", "orion", "arcas", "perseus", "angus", "orpheus", "helios", "zeus"];
       const speaker = speakers.includes(p.speaker) ? p.speaker : "asteria";
       const toB64 = (buf) => { let bin = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i += 8192) bin += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(bin); };
-      // 1) Deepgram Aura: the most natural voice, while this person's daily share lasts
-      if (p.engine !== "melo" && used + text.length <= 1500) {
+      // Deepgram Aura: a natural voice. Each person gets a daily share, and the whole site keeps most of the free
+      // daily AI allowance for Prof. Atom (best effort). When it's used up, the website switches to the device's voice.
+      const allKey = "all" + day, all = auraChars.get(allKey) || 0;
+      if (used + text.length > 2000 || all + text.length > 4500) return reply({ error: "Today's natural voice is used up. Using the device voice.", fallback: true }, 429);
+      {
         try {
           const resp = await env.AI.run("@cf/deepgram/aura-1", { text, speaker }, { returnRawResponse: true });
           if (resp && resp.ok !== false) {
             const buf = await (resp.arrayBuffer ? resp.arrayBuffer() : new Response(resp).arrayBuffer());
-            if (buf.byteLength > 500) { auraChars.set(key, used + text.length); return reply({ audio: toB64(buf), type: resp.headers?.get?.("content-type") || "audio/mpeg", engine: "aura" }); }
+            if (buf.byteLength > 500) { auraChars.set(key, used + text.length); auraChars.set(allKey, all + text.length); return reply({ audio: toB64(buf), type: resp.headers?.get?.("content-type") || "audio/mpeg", engine: "aura" }); }
           }
-        } catch (e) { /* fall through to MeloTTS */ }
-      }
-      // 2) MeloTTS: a natural voice that costs almost nothing, so it can be used without a practical limit
-      try {
-        const out = await env.AI.run("@cf/myshell-ai/melotts", { prompt: text, lang: "en" });
-        const audio = typeof out === "string" ? out : out?.audio;
-        if (audio) return reply({ audio, type: "audio/mpeg", engine: "melo" });
-      } catch (e) {
-        return reply({ error: "The voice is busy.", detail: String(e && e.message).slice(0, 200) }, 502);
+        } catch (e) { /* falls through */ }
       }
       return reply({ error: "The voice is busy." }, 502);
     }

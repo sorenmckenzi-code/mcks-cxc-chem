@@ -241,6 +241,7 @@ export function createPlayer(container, script, opts = {}) {
   const caption = h("div", { class: "wb-caption", "aria-live": "polite" });
   const playBtn = h("button", { class: "btn small", type: "button" }, "Play");
   const voice = createVoice(opts.api);
+  voice.onNote = (msg) => { credit.textContent = msg; };
   const voiceSel = voice.picker();
   const speedSel = h("select", { class: "wb-voice", "aria-label": "Speed" }, [["0.85", "Slower"], ["1", "Normal speed"], ["1.15", "Faster"]].map(([v, l]) => h("option", { value: v, selected: v === "1" ? true : null }, l)));
   const sceneLbl = h("span", { class: "muted small" });

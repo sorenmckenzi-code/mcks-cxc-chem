@@ -1,7 +1,7 @@
 // Voice for the whiteboard and Prof. Atom.
-// "Natural" voices are made by the site's AI helper (Deepgram Aura while the daily share lasts, then MeloTTS,
-// which costs almost nothing). Every sentence is saved on the device after the first time, so replays are free
-// and instant. If the AI voice can't be reached, the device's own best voice is used instead.
+// "Natural" voices are made by the site's AI helper (Deepgram Aura) from a daily free share. Every sentence is
+// saved on the device after the first time, so replays are free and instant. When the share is used up or the
+// helper can't be reached, the device's own best voice reads instead.
 const CACHE = "mcks-voice-v1";
 const mem = new Map();
 const hash = async (s) => [...new Uint8Array(await crypto.subtle.digest("SHA-1", new TextEncoder().encode(s)))].map(b => b.toString(16).padStart(2, "0")).join("");
@@ -23,8 +23,8 @@ export function deviceVoices() {
 export function createVoice(api) {
   const audio = new Audio(); audio.preload = "auto"; audio.crossOrigin = "anonymous";
   let mode = (() => { try { return localStorage.getItem("mcks-voice") || "natural-f"; } catch (e) { return "natural-f"; } })();
-  let current = null, stopped = false, paused = false, onRate = 1;
-  const natural = () => mode.startsWith("natural") && api?.tutorAvailable && api.speakAudio;
+  let current = null, stopped = false, paused = false, onRate = 1, downUntil = 0, onNote = null;
+  const natural = () => mode.startsWith("natural") && api?.tutorAvailable && api.speakAudio && Date.now() > downUntil;
   const speaker = () => (mode === "natural-m" ? "orion" : "asteria");
 
   async function getUrl(text) {
@@ -84,7 +84,7 @@ export function createVoice(api) {
           while (paused && current === token && !stopped) await new Promise(r => setTimeout(r, 120));
         }
         return;
-      } catch (e) { /* AI voice unavailable: use the device voice */ }
+      } catch (e) { downUntil = Date.now() + 10 * 60000; onNote?.("The natural voice is used up for today, so your device's voice is reading instead."); }
     }
     if (current === token && !stopped) await deviceSay(text);
   }
@@ -117,5 +117,5 @@ export function createVoice(api) {
     sel.addEventListener("change", () => { mode = sel.value; try { localStorage.setItem("mcks-voice", mode); } catch (e) {} stop(); });
     return sel;
   }
-  return { speak, prefetch, stop, pause, resume, picker, recordStream, get mode() { return mode; }, set rate(r) { onRate = r; }, isNatural: () => !!natural() };
+  return { set onNote(f) { onNote = f; }, speak, prefetch, stop, pause, resume, picker, recordStream, get mode() { return mode; }, set rate(r) { onRate = r; }, isNatural: () => !!natural() };
 }
