@@ -426,3 +426,5 @@ a.btn { text-decoration: none; display: inline-flex; align-items: center; }
 .wiki { display: flex; gap: 1rem; align-items: flex-start; } .wiki-img { width: 120px; border-radius: 8px; flex-shrink: 0; }
 .err { border-top: 1px solid var(--line); padding: .4rem 0; } .err pre { white-space: pre-wrap; background: var(--bg); padding: .5rem; border-radius: 6px; }
 @media (max-width: 700px) { .wiki { flex-direction: column; } .subject-switch { max-width: 9rem; } .who-name { display: none; } }
+.subject-banner { border-radius: var(--radius); padding: 2rem 1.6rem; color: #fff; background-size: cover; background-position: center; margin: .5rem 0 1rem; }
+.subject-banner h1 { margin: 0 0 .3rem; color: #fff; } .subject-banner p { margin: 0; max-width: 40rem; opacity: .92; }

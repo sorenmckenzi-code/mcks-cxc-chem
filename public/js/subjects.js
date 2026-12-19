@@ -69,6 +69,6 @@ export const SUBJECTS = [
 ];
 export const SUBJECT = Object.fromEntries(SUBJECTS.map(s => [s.id, s]));
 export const subjectOf = (x) => SUBJECT[x] || SUBJECT.chemistry;
-export const subjectImage = (id) => `img/subjects/${id}.jpg`;
+export const subjectImage = (id) => `img/subject-${id}.jpg`; // made in Google Flow
 export const topicsFor = (id) => subjectOf(id).topics || [];
 export const TOPIC_INDEX = Object.fromEntries(SUBJECTS.flatMap(s => (s.topics || []).map(t => [t.id, { ...t, subject: s.id }])));

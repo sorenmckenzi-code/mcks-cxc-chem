@@ -8,7 +8,7 @@ import { AVATAR_SVG } from "./avatar.js";
 import { SITE } from "./config.js";
 import { VIDEOS } from "./videos.js";
 import { renderCustomLesson, renderEditor, lessonText } from "./custom-lessons.js";
-import { subjectOf, topicsFor, TOPIC_INDEX } from "./subjects.js";
+import { subjectOf, topicsFor, TOPIC_INDEX, subjectImage } from "./subjects.js";
 
 export const LESSONS = [...LESSONS_A, ...LESSONS_B, ...LESSONS_C];
 const byId = Object.fromEntries(LESSONS.map(l => [l.id, l]));
@@ -195,7 +195,8 @@ function renderSubjectList(root, ctx) {
       h("div", { class: "lesson-grid" }, loose.map(x => customCard(x, ctx)),
         teacherView ? h("button", { class: "lesson-card new-card", onclick: () => ctx.editLesson(null) }, h("div", { class: "lesson-num custom-num" }, "+"), h("div", { class: "grow" }, h("div", { class: "lesson-title" }, "New lesson"), h("div", { class: "muted small" }, "Notes, pictures, videos and questions"))) : null)));
   });
-  root.append(h("div", { class: "page-head" }, h("h1", {}, `${sj.name} lessons`), h("p", { class: "muted" }, `${topics.length} ${sj.tag} topics`)),
+  root.append(h("div", { class: "subject-banner", style: `background-image:linear-gradient(90deg, rgba(15,36,64,.88), rgba(15,36,64,.35)), url(${subjectImage(sj.id)})` },
+      h("h1", {}, `${sj.name} lessons`), h("p", {}, `${topics.length} ${sj.tag} topics · ${sj.blurb}`)),
     h("div", { class: "learn-actions" }, q, h("button", { class: "btn", onclick: () => ctx.openTeacher() }, `Ask ${SITE.tutorName}`),
       teacherView ? h("button", { class: "btn ghost", onclick: () => ctx.editLesson(null) }, "+ New lesson") : null), mine, list);
   draw();
