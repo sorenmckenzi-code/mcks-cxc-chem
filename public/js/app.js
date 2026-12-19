@@ -98,6 +98,7 @@ function shell(...content) {
     h("div", { class: "brand" },
       logoMark(),
       h("div", {}, h("div", { class: "brand-title" }, SITE.title), h("div", { class: "brand-sub" }, SITE.school))),
+    !user ? h("div", { class: "who" }, h("button", { class: "btn small ghost", onclick: () => showHelp() }, "Help")) : null,
     user ? h("div", { class: "who" },
       user.role === "teacher" ? h("select", { class: "subject-switch", "aria-label": "Subject", onchange: (e) => {
         if (e.target.value === "+") return showProfile();
@@ -105,6 +106,7 @@ function shell(...content) {
       } }, mySubjects().map(id => h("option", { value: id, selected: id === curSubject() }, SUBJECT[id].name)), h("option", { value: "+" }, "+ Add / change subjects…"))
         : (user.role === "student" ? h("span", { class: "chip subj-chip", style: `background:${subj().color}` }, subj().name) : null),
       h("span", { class: "who-name" }, user.name + (user.role === "teacher" ? " · Teacher" : "")),
+      h("button", { class: "btn small ghost", onclick: () => showHelp() }, "Help"),
       h("button", { class: "btn small ghost", onclick: () => api.signOut() }, "Sign out")) : null);
   document.documentElement.style.setProperty("--subject", user ? subj().color : "#0d5c63");
   const banner = api.mode === "demo"
@@ -160,6 +162,12 @@ async function feature(tab, file) {
 const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id) });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
 async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
+async function showHelp() {
+  const mod = await import("./help.js");
+  const box = h("div");
+  shell(user ? tabs("") : "", box);
+  mod.render(box, { user, back: user ? null : () => showLogin() });
+}
 async function showAdmin() { const { mod, box } = await feature("admin", "./admin.js"); if (mod) await mod.render(box, featureCtx()); }
 function showProfile() {
   const chosen = new Set(mySubjects());
@@ -263,7 +271,8 @@ async function showClasses() {
       if (!name.value.trim()) return;
       busy(addBtn, async () => { const c = await api.createClass(name.value.trim()); toast("Class created"); showClass(c.id); });
     } }, h("label", { class: "grow" }, "New class", name), addBtn),
-    active.length ? h("div", { class: "class-grid" }, active.map(card)) : h("p", { class: "empty" }, "No classes yet. Create your first class above."),
+    active.length ? h("div", { class: "class-grid" }, active.map(card)) : h("div", { class: "empty" }, h("p", {}, `No ${subj().name} classes yet. Type a name above and click Create class.`),
+      h("button", { class: "btn small ghost", onclick: () => showHelp() }, "How to get started")),
     archived.length ? h("details", { class: "archived-list" }, h("summary", {}, `Graduated / archived classes (${archived.length})`),
       h("div", { class: "class-grid" }, archived.map(card))) : null);
 }

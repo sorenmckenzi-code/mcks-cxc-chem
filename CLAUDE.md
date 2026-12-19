@@ -32,3 +32,6 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - Worker modes: explain, hint, followup, teach, reteach, checkq, genquiz, tagtopics, whiteboard, slides, flashcards, image. Payloads carry `subject`.
 - `tests/run.mjs` runs on GitHub Actions for every push. Errors in the browser are logged to the `errors` collection (Admin page).
 - PWA: `manifest.webmanifest` + network-first `sw.js`.
+- Whiteboard (`whiteboard.js` + `wb-demos.js`): self-hosted icons (`vendor/icons-tabler.json`) and handwriting font (`vendor/patrick-hand.woff2`); scripts from AI, Wikipedia (Simple English first; free, unlimited), chemistry lessons, or typed text; `demo` items are accurate built-in demonstrations (particles, waves, circuits, lenses, cells, cycles, graphs…).
+- `help.js`: the in-site Help guide (header "Help" button). Update it when features change.
+- Design: exercise-book identity (Bricolage Grotesque + Atkinson Hyperlegible, red margin rule). Motion via `motion.js` (GSAP + Lenis in vendor), only for user actions plus one front-page reveal; respects reduced motion. No school name anywhere (SITE.school is a tagline).

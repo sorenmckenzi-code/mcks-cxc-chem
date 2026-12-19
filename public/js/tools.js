@@ -28,11 +28,11 @@ const topicPicker = (ctx, onPick, value = "") => {
 };
 
 const TOOLS = [
-  { id: "whiteboard", name: "Whiteboard animator", who: "all", blurb: "Type any topic and get a hand-drawn whiteboard animation with a voice — for any subject. Free to play as often as you like." },
-  { id: "slides", name: "PowerPoint maker", who: "teacher", blurb: "Turn a topic into a ready-to-teach slide deck with free, credited pictures. Downloads as a PowerPoint file." },
+  { id: "whiteboard", name: "Whiteboard animator", who: "all", blurb: "Type any topic from any subject and get a hand-drawn animation with a voice. Free, with no limit." },
+  { id: "slides", name: "PowerPoint maker", who: "teacher", blurb: "Turn a topic into a slide deck with free, credited pictures, then download it as a PowerPoint file." },
   { id: "flashcards", name: "Flashcards", who: "all", blurb: "Quick revision cards for any topic. Flip, then mark “Got it” or “Again”." },
-  { id: "research", name: "Research", who: "all", blurb: "Look things up in Wikipedia, find free pictures, and (for teachers) find research articles." },
-  { id: "pictures", name: "Picture maker", who: "teacher", blurb: "Describe a picture and the AI draws it — for worksheets, slides and lessons. A few per day, free." },
+  { id: "research", name: "Research", who: "all", blurb: "Look things up on Wikipedia, find free pictures and, for teachers, free research articles." },
+  { id: "pictures", name: "Picture maker", who: "teacher", blurb: "Describe a picture and the AI draws it for worksheets, slides and lessons. Up to 8 a day." },
 ];
 
 export async function render(root, ctx) {
@@ -56,33 +56,66 @@ export async function render(root, ctx) {
 async function whiteboard(box, ctx, opts) {
   const wb = await import("./whiteboard.js");
   const sj = subjectOf(ctx.subject), teacher = ctx.user.role === "teacher";
-  const topic = h("input", { type: "text", value: opts.topic || "", placeholder: `e.g. How vaccines work · Ohm's law · Photosynthesis` });
-  const len = h("select", {}, [[45, "Short (about 45 s)"], [75, "Medium (about 1¼ min)"], [120, "Long (about 2 min)"]].map(([v, l]) => h("option", { value: v, selected: v === 75 }, l)));
-  const scriptBox = h("textarea", { rows: 10, placeholder: "# My animation\n\nWhat Prof. Atom says in scene 1.\nWords written on the board\n- bullet point\n= equation\n@ picture word (e.g. @ heart)\n\nScene 2 is the next paragraph…" });
+  const topic = h("input", { type: "text", value: opts.topic || "", placeholder: "Any topic, e.g. How vaccines work, Ohm's law, Photosynthesis, Hurricanes" });
+  const len = h("select", {}, [[4, "Short (4 scenes)"], [6, "Medium (6 scenes)"], [8, "Long (8 scenes)"]].map(([v, l]) => h("option", { value: v, selected: v === 6 ? true : null }, l)));
+  const ai = ctx.api.tutorAvailable;
+  const src = h("select", {}, [
+    ai ? ["best", "Best available: Prof. Atom, or Wikipedia if the AI is busy"] : null,
+    ["wiki", "Wikipedia (free, no daily limit)"],
+    ai ? ["ai", "Prof. Atom (AI)"] : null,
+    sj.id === "chemistry" ? ["lesson", "Our chemistry lesson notes"] : null,
+  ].filter(Boolean).map(([v, l]) => h("option", { value: v }, l)));
+  const scriptBox = h("textarea", { rows: 12, placeholder: "# My animation\n\nWhat Prof. Atom says in scene 1.\nWords written on the board\n- a bullet point\n= 2H₂ + O₂ → 2H₂O\n@ heart        (a drawn icon)\n% volcano      (a real photo)\n\nThe next paragraph is scene 2…" });
   const stage = h("div", { class: "wb-stage" });
+  const note = h("p", { class: "muted small" });
   let player = null, script = null;
-  const show = (s) => { script = s; player?.stop(); player = wb.createPlayer(stage, s); scriptBox.value = wb.scriptToText(s); actions.hidden = false; };
+  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s); scriptBox.value = wb.scriptToText(s); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const actions = h("div", { class: "row", hidden: true },
     teacher ? h("button", { class: "btn secondary", type: "button", onclick: (e) => ctx.busy(e.target, async () => {
       const id = await ctx.api.saveMyLesson({ title: script.title, summary: "Whiteboard animation", topic: "", classIds: [], published: false, blocks: [{ type: "whiteboard", script }] });
-      ctx.lessonsChanged?.(); ctx.toast("Saved as a draft lesson — attach it to a topic and publish it from the lesson editor", "good"); ctx.editLesson(id);
+      ctx.lessonsChanged?.(); ctx.toast("Saved as a draft lesson. Pick its topic and publish it from the lesson editor.", "good"); ctx.editLesson(id);
     }) }, "Save as a lesson") : null,
-    h("span", { class: "muted small" }, "Tip: to make a video file, use your phone or computer's screen recorder while it plays."));
+    h("button", { class: "btn ghost", type: "button", onclick: () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([wb.scriptToText(script)], { type: "text/plain" })); a.download = (script.title || "script").replace(/[^\w\- ]+/g, "") + ".txt"; a.click(); } }, "Download the script"));
+  const findLesson = async (t) => {
+    const [A, B, C] = await Promise.all([import("./lessons-a.js"), import("./lessons-b.js"), import("./lessons-c.js")]);
+    const all = [...A.LESSONS_A, ...B.LESSONS_B, ...C.LESSONS_C], q = t.toLowerCase();
+    return all.find(l => l.title.toLowerCase() === q) || all.find(l => q.includes(l.title.toLowerCase()) || l.title.toLowerCase().includes(q)) || all.find(l => (l.words || "").split(" ").some(w => w.length > 3 && q.includes(w)));
+  };
+  const make = async () => {
+    const t = topic.value.trim(); if (!t) throw new Error("Type a topic first.");
+    const n = Number(len.value), mode = src.value;
+    if (mode === "lesson") { const l = await findLesson(t); if (!l) throw new Error("No chemistry lesson matches that. Try Wikipedia instead."); return show(wb.scriptFromLesson(l), `Made from our lesson “${l.title}”.`); }
+    if (mode === "ai" || mode === "best") {
+      try {
+        const [dm, dg] = await Promise.all([import("./wb-demos.js"), import("./diagrams.js")]);
+        const tools = `AVAILABLE DEMOS: ${dm.DEMO_HELP}\nAVAILABLE DIAGRAMS: ${sj.id === "chemistry" || /chem|atom|bond|acid|salt|metal|electroly/i.test(t) ? dg.DIAGRAM_HELP : "(none for this subject)"}`;
+        const text = await ctx.api.askTutor({ mode: "whiteboard", topic: t, seconds: n * 13, tools });
+        const s = wb.cleanScript(json(text));
+        if (s) return show(wb.addDemos(s, t), "Written by Prof. Atom (AI). Check the facts before showing it to a class.");
+        throw new Error("bad");
+      } catch (e) { if (mode === "ai") throw new Error("Prof. Atom is busy or the answer came out wrong. Choose Wikipedia, which has no limit."); }
+    }
+    const s = await wb.scriptFromWikipedia(t, { scenes: n });
+    show(s, mode === "best" ? "Prof. Atom was busy, so this was made from Wikipedia (free, no limit)." : "Made from Wikipedia (free, no limit). Edit the script below to change any words.");
+  };
   box.append(h("div", { class: "page-head" }, h("h1", {}, "Whiteboard animator")),
+    h("p", { class: "muted" }, `Type any topic from any subject. The site writes the scenes, draws them by hand with icons, photos and diagrams, and reads them aloud. It's free to make and play as many as you like.`),
     h("div", { class: "card" },
-      h("label", {}, "What should the animation teach?", topic), topicPicker(ctx, v => { topic.value = v; }),
-      h("div", { class: "row" }, h("label", {}, "Length", len),
-        ctx.api.tutorAvailable ? h("button", { class: "btn", type: "button", onclick: (e) => ctx.busy(e.target, async () => {
-          if (!topic.value.trim()) throw new Error("Type a topic first.");
-          const text = await ctx.api.askTutor({ mode: "whiteboard", topic: topic.value.trim(), seconds: Number(len.value) });
-          const s = wb.cleanScript(json(text));
-          if (!s) throw new Error("The AI's answer didn't come out right. Try again.");
-          show(s);
-        }) }, "Make the animation") : h("span", { class: "muted small" }, "AI isn't connected here — write your own script below.")),
+      h("label", {}, "What should it teach?", topic), topicPicker(ctx, v => { topic.value = v; }),
+      h("div", { class: "row wrap" }, h("label", {}, "Length", len), h("label", { class: "grow" }, "Write it using", src)),
+      h("button", { class: "btn", type: "button", onclick: (e) => ctx.busy(e.target, make) }, "Make the animation"),
       h("details", {}, h("summary", {}, "Write or edit the script yourself"), scriptBox,
-        h("button", { class: "btn small", type: "button", onclick: () => { const s = wb.parseTextScript(scriptBox.value); if (s) show(s); else ctx.toast("Write at least one scene", "bad"); } }, "Play my script"))),
-    stage, actions,
-    h("p", { class: "muted small" }, `Pictures are free open-source line icons. The voice is your device's built-in voice. ${sj.name === "Chemistry" ? "" : "Works for any subject."}`));
+        h("p", { class: "muted small" }, "One scene per paragraph. The first line is spoken. Lines under it are written on the board: - bullet, = equation, @ icon (e.g. @ magnet), % real photo (e.g. % mangrove), ! chemistry diagram (e.g. ! atom:11), & demonstration (see the list below), ## heading."),
+        demoList(),
+        h("button", { class: "btn small", type: "button", onclick: () => { const s = wb.parseTextScript(scriptBox.value); if (s) show(s, "Your own script."); else ctx.toast("Write at least one scene", "bad"); } }, "Play my script"))),
+    stage, note, actions,
+    h("p", { class: "muted small" }, "Icons: Tabler Icons. Handwriting: Patrick Hand. Photos: Wikimedia Commons (credited under the board). The voice is your device's built-in voice. To share a video, use Download video (captions, no voice) or your device's screen recorder (with voice)."));
+}
+
+function demoList() {
+  const box = h("details", { class: "demo-list" }, h("summary", {}, "Built-in demonstrations you can use (accurate, many of them move)"));
+  import("./wb-demos.js").then(dm => box.append(h("ul", {}, Object.entries(dm.DEMO_LIST).map(([k, v]) => h("li", {}, h("code", {}, "& " + k), " " + v)))));
+  return box;
 }
 
 // ------------------------------------------------------------------ free pictures
