@@ -107,6 +107,17 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
 
+    // ---------- documents: lesson plans, worksheets, handouts (shared ones readable by the teacher's own students) ----------
+    match /docs/{did} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
+        && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
     // ---------- past CXC papers (only the teacher's own students can read them) ----------
     match /papers/{pid} {
       allow read, write: if isAdmin(); // the site owner can help in any teacher's space
@@ -116,6 +127,13 @@ service cloud.firestore {
       allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
         && request.resource.data.teacherUid == request.auth.uid;
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- usage meter: each device adds its own read/write counts to today's total; only the owner reads it ----------
+    match /usage/{day} {
+      allow read: if isAdmin();
+      allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['day', 'reads', 'writes'])
+        && request.resource.data.day == day && request.resource.data.reads is int && request.resource.data.writes is int;
     }
 
     // ---------- error log: anyone signed in can add one; only the owner reads / clears ----------

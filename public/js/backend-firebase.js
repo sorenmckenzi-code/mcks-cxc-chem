@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where,
-  getDocs, serverTimestamp, runTransaction, writeBatch,
+  getDocs, serverTimestamp, runTransaction, writeBatch, increment,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
@@ -28,7 +28,12 @@ function out(snap) {
   for (const f of TIME_FIELDS) if (d[f] && typeof d[f].toMillis === "function") d[f] = d[f].toMillis();
   return d;
 }
-const all = async (q) => (await getDocs(q)).docs.map(out);
+// ---- usage counting (shown on the Admin page so the owner can see how close the site is to the free daily limit) ----
+const usage = { reads: 0, writes: 0 };
+const getDocsC = async (q) => { const r = await getDocs(q); usage.reads += Math.max(1, r.size); return r; };
+const getDocC = async (ref) => { const r = await getDoc(ref); usage.reads += 1; return r; };
+const w = (n = 1) => { usage.writes += n; };
+const all = async (q) => (await getDocsC(q)).docs.map(out);
 
 function friendly(e) {
   const c = e?.code || "";
@@ -43,13 +48,14 @@ function friendly(e) {
 
 let current = null, realProfile = null;
 const imgCache = new Map();
+const IMG_CACHE = "mcks-img-v1";
 let authCb = null;
 let emitSeq = 0;
 async function emit(user) {
   const seq = ++emitSeq;
   realProfile = null;
   if (!user) { current = null; authCb && authCb(null); return; }
-  const snap = await getDoc(doc(db, "users", user.uid)).catch(() => null);
+  const snap = await getDocC(doc(db, "users", user.uid)).catch(() => null);
   if (seq !== emitSeq) return; // a newer sign-in event already took over
   const data = snap && snap.exists() ? snap.data() : null;
   current = data ? { uid: user.uid, ...data } : { uid: user.uid, role: "none", email: user.email };
@@ -59,11 +65,11 @@ async function makeTeacherProfile(fbUser, name, subjects) {
   const base = { name, email: fbUser.email.toLowerCase(), subjects: subjects && subjects.length ? subjects : ["chemistry"] };
   try {
     // The site owner (listed in the security rules) becomes a teacher and admin straight away…
-    await setDoc(doc(db, "users", fbUser.uid), { ...base, role: "teacher", admin: true });
+    w(); await setDoc(doc(db, "users", fbUser.uid), { ...base, role: "teacher", admin: true });
   } catch (e) {
     if (!(e.code || "").includes("permission-denied")) throw e;
     // …everyone else waits for the owner to approve them.
-    await setDoc(doc(db, "users", fbUser.uid), { ...base, role: "pending", requestedAt: serverTimestamp() });
+    w(); await setDoc(doc(db, "users", fbUser.uid), { ...base, role: "pending", requestedAt: serverTimestamp() });
   }
   await emit(fbUser);
 }
@@ -79,7 +85,7 @@ export const api = {
   teacherSignIn: wrap(async (email, pw) => {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pw);
     // Finish a teacher profile that was interrupted during sign-up
-    const snap = await getDoc(doc(db, "users", cred.user.uid));
+    const snap = await getDocC(doc(db, "users", cred.user.uid));
     if (!snap.exists() && !cred.user.email.endsWith("@" + STUDENT_DOMAIN)) {
       await makeTeacherProfile(cred.user, cred.user.email.split("@")[0], []);
     }
@@ -90,19 +96,19 @@ export const api = {
   }),
   updateMyProfile: wrap(async (patch) => {
     const u = me();
-    await updateDoc(doc(db, "users", u.uid), patch);
+    w(); await updateDoc(doc(db, "users", u.uid), patch);
     Object.assign(current, patch);
   }),
   async claimAdmin() { // the owner's older account gets the admin flag (allowed only for emails in the rules)
     const u = me();
-    try { await updateDoc(doc(db, "users", u.uid), { admin: true }); current.admin = true; return true; } catch (e) { return false; }
+    try { w(); await updateDoc(doc(db, "users", u.uid), { admin: true }); current.admin = true; return true; } catch (e) { return false; }
   },
   // ---------- owner: approve teachers, see errors ----------
   // The site owner opens a teacher's space: every read and write then uses that teacher's id,
   // so lessons, classes and work stay owned by the teacher. Security rules allow this only for the owner.
   actAs: wrap(async (uid) => {
     const real = realProfile || current; if (!real?.admin) throw new Error("Only the site owner can do this.");
-    const snap = await getDoc(doc(db, "users", uid)); if (!snap.exists() || snap.data().role !== "teacher") throw new Error("That teacher isn't approved yet.");
+    const snap = await getDocC(doc(db, "users", uid)); if (!snap.exists() || snap.data().role !== "teacher") throw new Error("That teacher isn't approved yet.");
     realProfile = real; current = { ...snap.data(), uid, actingAs: true, admin: false, ownerName: real.name };
     return { ...current };
   }),
@@ -111,11 +117,11 @@ export const api = {
     const [p, t] = await Promise.all(["pending", "teacher"].map(r => all(query(collection(db, "users"), where("role", "==", r)))));
     return [...p, ...t].map(x => ({ ...x, uid: x.id }));
   }),
-  setTeacherRole: wrap(async (uid, role) => { await updateDoc(doc(db, "users", uid), { role, approvedAt: serverTimestamp() }); }),
+  setTeacherRole: wrap(async (uid, role) => { w(); await updateDoc(doc(db, "users", uid), { role, approvedAt: serverTimestamp() }); }),
   async logError(info) {
     try {
       const u = current;
-      await setDoc(doc(collection(db, "errors")), { uid: u?.uid || "", role: u?.role || "", msg: String(info.msg || "").slice(0, 500),
+      w(); await setDoc(doc(collection(db, "errors")), { uid: u?.uid || "", role: u?.role || "", msg: String(info.msg || "").slice(0, 500),
         stack: String(info.stack || "").slice(0, 1500), page: String(info.page || "").slice(0, 200), ua: navigator.userAgent.slice(0, 200), at: serverTimestamp() });
     } catch (e) { /* never let error logging cause errors */ }
   },
@@ -123,7 +129,7 @@ export const api = {
     const list = await all(query(collection(db, "errors")));
     return list.map(e => ({ ...e, at: e.at?.toMillis ? e.at.toMillis() : e.at })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200);
   }),
-  deleteError: wrap(async (id) => { await deleteDoc(doc(db, "errors", id)); }),
+  deleteError: wrap(async (id) => { w(); await deleteDoc(doc(db, "errors", id)); }),
   studentSignIn: wrap(async (code, no, pin) => {
     await signInWithEmailAndPassword(auth, studentEmail(code, no), String(pin).trim());
   }),
@@ -140,11 +146,11 @@ export const api = {
     const ref = doc(collection(db, "classes"));
     const code = (Math.random().toString(36).slice(2, 6) + ref.id.slice(0, 2)).toUpperCase();
     const data = { teacherUid: t.uid, name, code, subject, nextNo: 1, archived: false, createdAt: serverTimestamp() };
-    await setDoc(ref, data);
+    w(); await setDoc(ref, data);
     return { id: ref.id, ...data, createdAt: Date.now() };
   }),
-  updateClass: wrap(async (id, patch) => { teacher(); await updateDoc(doc(db, "classes", id), patch); }),
-  deleteClass: wrap(async (id) => { teacher(); await deleteDoc(doc(db, "classes", id)); }),
+  updateClass: wrap(async (id, patch) => { teacher(); w(); await updateDoc(doc(db, "classes", id), patch); }),
+  deleteClass: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "classes", id)); }),
   listStudents: wrap(async (classId) => {
     const t = teacher();
     const list = await all(query(collection(db, "users"), where("teacherUid", "==", t.uid), where("classId", "==", classId)));
@@ -165,20 +171,20 @@ export const api = {
       const pin = String(Math.floor(100000 + Math.random() * 900000));
       const cred = await createUserWithEmailAndPassword(helperAuth, studentEmail(code, no), pin);
       const data = { role: "student", name: names[i], classId, teacherUid: t.uid, studentNo: no, pin, status: "active", subject };
-      await setDoc(doc(db, "users", cred.user.uid), data);
+      w(); await setDoc(doc(db, "users", cred.user.uid), data);
       await signOut(helperAuth);
       created.push({ uid: cred.user.uid, ...data });
     }
     return created;
   }),
-  updateStudent: wrap(async (id, patch) => { teacher(); await updateDoc(doc(db, "users", id), patch); }),
+  updateStudent: wrap(async (id, patch) => { teacher(); w(); await updateDoc(doc(db, "users", id), patch); }),
   removeStudent: wrap(async (id) => {
     const t = teacher();
-    const subs = await getDocs(query(collection(db, "submissions"), where("teacherUid", "==", t.uid), where("uid", "==", id)));
+    const subs = await getDocsC(query(collection(db, "submissions"), where("teacherUid", "==", t.uid), where("uid", "==", id)));
     const batch = writeBatch(db);
     subs.docs.forEach(d => batch.delete(d.ref));
     batch.delete(doc(db, "users", id));
-    await batch.commit();
+    w(); await batch.commit();
   }),
 
   // ---------- assignments ----------
@@ -193,29 +199,29 @@ export const api = {
     }
     return list.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
   }),
-  getAssignment: wrap(async (id) => out(await getDoc(doc(db, "assignments", id)))),
+  getAssignment: wrap(async (id) => out(await getDocC(doc(db, "assignments", id)))),
   saveAssignment: wrap(async (a, key) => {
     const t = teacher();
     const ref = a.id ? doc(db, "assignments", a.id) : doc(collection(db, "assignments"));
     const data = { ...a, teacherUid: t.uid };
     delete data.id;
     data.createdAt = a.createdAt ? new Date(a.createdAt) : serverTimestamp();
-    await setDoc(ref, data);
-    if (key) await setDoc(doc(db, "keys", ref.id), { teacherUid: t.uid, answers: key });
+    w(); await setDoc(ref, data);
+    if (key) { w(); await setDoc(doc(db, "keys", ref.id), { teacherUid: t.uid, answers: key }); }
     return ref.id;
   }),
-  updateAssignment: wrap(async (id, patch) => { teacher(); await updateDoc(doc(db, "assignments", id), patch); }),
+  updateAssignment: wrap(async (id, patch) => { teacher(); w(); await updateDoc(doc(db, "assignments", id), patch); }),
   deleteAssignment: wrap(async (id) => {
     const t = teacher();
-    const subs = await getDocs(query(collection(db, "submissions"), where("teacherUid", "==", t.uid), where("aid", "==", id)));
+    const subs = await getDocsC(query(collection(db, "submissions"), where("teacherUid", "==", t.uid), where("aid", "==", id)));
     const batch = writeBatch(db);
     subs.docs.forEach(d => batch.delete(d.ref));
     batch.delete(doc(db, "keys", id));
     batch.delete(doc(db, "assignments", id));
-    await batch.commit();
+    w(); await batch.commit();
   }),
   async getKey(id) {
-    try { return out(await getDoc(doc(db, "keys", id))); } catch (e) { return null; }
+    try { return out(await getDocC(doc(db, "keys", id))); } catch (e) { return null; }
   },
 
   // ---------- submissions ----------
@@ -227,12 +233,12 @@ export const api = {
     const t = teacher();
     return all(query(collection(db, "submissions"), where("teacherUid", "==", t.uid), where("classId", "==", classId)));
   }),
-  updateSubmission: wrap(async (sid, patch) => { await updateDoc(doc(db, "submissions", sid), patch); }),
-  deleteSubmission: wrap(async (sid) => { teacher(); await deleteDoc(doc(db, "submissions", sid)); }),
+  updateSubmission: wrap(async (sid, patch) => { w(); await updateDoc(doc(db, "submissions", sid), patch); }),
+  deleteSubmission: wrap(async (sid) => { teacher(); w(); await deleteDoc(doc(db, "submissions", sid)); }),
   setManualScore: wrap(async (a, student, score) => {
     const t = teacher();
     const sid = a.id + "_" + student.uid;
-    await setDoc(doc(db, "submissions", sid), {
+    w(); await setDoc(doc(db, "submissions", sid), {
       aid: a.id, uid: student.uid, teacherUid: t.uid, classId: student.classId, name: student.name,
       status: "submitted", manual: true, score: Number(score), total: Number(a.totalMarks) || 0,
       submittedAt: serverTimestamp(), answers: {},
@@ -241,11 +247,11 @@ export const api = {
   // "Teach until I understand" progress: progress/{aid}_{uid}
   async getMyProgress(aid) {
     const u = me();
-    try { return out(await getDoc(doc(db, "progress", aid + "_" + u.uid))); } catch (e) { return null; }
+    try { return out(await getDocC(doc(db, "progress", aid + "_" + u.uid))); } catch (e) { return null; }
   },
   saveMyProgress: wrap(async (a, data) => {
     const u = me();
-    await setDoc(doc(db, "progress", a.id + "_" + u.uid), {
+    w(); await setDoc(doc(db, "progress", a.id + "_" + u.uid), {
       aid: a.id, uid: u.uid, teacherUid: a.teacherUid, classId: u.classId || "",
       mastered: data.mastered || {}, attempts: data.attempts || {}, updatedAt: serverTimestamp(),
     });
@@ -256,30 +262,30 @@ export const api = {
   }),
   async getMySubmission(aid) {
     const u = me();
-    try { return out(await getDoc(doc(db, "submissions", aid + "_" + u.uid))); } catch (e) { return null; }
+    try { return out(await getDocC(doc(db, "submissions", aid + "_" + u.uid))); } catch (e) { return null; }
   },
   startSubmission: wrap(async (a, order) => {
     const u = me();
     const ref = doc(db, "submissions", a.id + "_" + u.uid);
-    const existing = await getDoc(ref).catch(() => null);
+    const existing = await getDocC(ref).catch(() => null);
     if (existing && existing.exists()) return out(existing);
-    await setDoc(ref, {
+    w(); await setDoc(ref, {
       aid: a.id, uid: u.uid, teacherUid: a.teacherUid, classId: u.classId, name: u.name,
       status: "in_progress", startedAt: serverTimestamp(), answers: {}, events: [], order,
     });
-    return out(await getDoc(ref));
+    return out(await getDocC(ref));
   }),
   saveMyAnswers: wrap(async (aid, answers, events) => {
     const u = me();
     const patch = { answers, lastSaved: serverTimestamp() };
     if (events) patch.events = events.slice(-200);
-    await updateDoc(doc(db, "submissions", aid + "_" + u.uid), patch);
+    w(); await updateDoc(doc(db, "submissions", aid + "_" + u.uid), patch);
   }),
   submitMine: wrap(async (aid, answers, events) => {
     const u = me();
     const patch = { answers, status: "submitted", submittedAt: serverTimestamp() };
     if (events) patch.events = events.slice(-200);
-    await updateDoc(doc(db, "submissions", aid + "_" + u.uid), patch);
+    w(); await updateDoc(doc(db, "submissions", aid + "_" + u.uid), patch);
   }),
 
   // ---------- teacher-made lessons ----------
@@ -290,34 +296,58 @@ export const api = {
     const list = await all(query(collection(db, "lessons"), where("teacherUid", "==", u.teacherUid), where("published", "==", true)));
     return list.filter(l => !(l.classIds || []).length || l.classIds.includes(u.classId));
   }),
-  getMyLesson: wrap(async (id) => { me(); return out(await getDoc(doc(db, "lessons", id))); }),
+  getMyLesson: wrap(async (id) => { me(); return out(await getDocC(doc(db, "lessons", id))); }),
   saveMyLesson: wrap(async (lesson) => {
     const t = teacher();
     const ref = lesson.id ? doc(db, "lessons", lesson.id) : doc(collection(db, "lessons"));
     const { id, ...data } = lesson;
     data.teacherUid = t.uid; data.updatedAt = serverTimestamp();
     if (!id) data.createdAt = serverTimestamp(); else delete data.createdAt;
-    await setDoc(ref, data, { merge: !!id });
+    w(); await setDoc(ref, data, { merge: !!id });
     return ref.id;
   }),
   deleteMyLesson: wrap(async (id) => {
     teacher();
-    const l = out(await getDoc(doc(db, "lessons", id)));
-    for (const b of (l?.blocks || [])) if (b.type === "image" && b.imageId) await deleteDoc(doc(db, "images", b.imageId)).catch(() => {});
-    await deleteDoc(doc(db, "lessons", id));
+    const l = out(await getDocC(doc(db, "lessons", id)));
+    for (const b of (l?.blocks || [])) if (b.type === "image" && b.imageId) { w(); await deleteDoc(doc(db, "images", b.imageId)).catch(() => {}); }
+    w(); await deleteDoc(doc(db, "lessons", id));
   }),
   saveImage: wrap(async (dataUrl) => {
     const t = teacher();
     const ref = doc(collection(db, "images"));
-    await setDoc(ref, { teacherUid: t.uid, data: dataUrl, createdAt: serverTimestamp() });
+    w(); await setDoc(ref, { teacherUid: t.uid, data: dataUrl, createdAt: serverTimestamp() });
     return ref.id;
   }),
   getImage: wrap(async (id) => {
     if (imgCache.has(id)) return imgCache.get(id);
-    const d = out(await getDoc(doc(db, "images", id)));
-    const url = d?.data || ""; imgCache.set(id, url); return url;
+    // Pictures never change once uploaded, so each one is fetched once per device and kept (saves database reads).
+    const key = "/__img/" + encodeURIComponent(id);
+    try { const c = await caches.open(IMG_CACHE); const hit = await c.match(key); if (hit) { const url = await hit.text(); imgCache.set(id, url); return url; } } catch (e) {}
+    const d = out(await getDocC(doc(db, "images", id)));
+    const url = d?.data || ""; imgCache.set(id, url);
+    if (url) try { const c = await caches.open(IMG_CACHE); await c.put(key, new Response(url)); } catch (e) {}
+    return url;
   }),
-  deleteImage: wrap(async (id) => { teacher(); await deleteDoc(doc(db, "images", id)); }),
+  deleteImage: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "images", id)); }),
+
+  // ---------- documents (lesson plans, worksheets, handouts) ----------
+  listDocs: wrap(async () => {
+    const u = me();
+    if (u.role === "teacher") return all(query(collection(db, "docs"), where("teacherUid", "==", u.uid)));
+    if (!u.teacherUid) return [];
+    const list = await all(query(collection(db, "docs"), where("teacherUid", "==", u.teacherUid), where("published", "==", true)));
+    return list.filter(d => !(d.classIds || []).length || d.classIds.includes(u.classId));
+  }),
+  getDoc: wrap(async (id) => { me(); return out(await getDocC(doc(db, "docs", id))); }),
+  saveDoc: wrap(async (d) => {
+    const t = teacher();
+    const ref = d.id ? doc(db, "docs", d.id) : doc(collection(db, "docs"));
+    const { id, ...data } = d; data.teacherUid = t.uid; data.updatedAt = serverTimestamp(); if (!id) data.createdAt = serverTimestamp(); else delete data.createdAt;
+    if (JSON.stringify(data).length > 900000) throw new Error("This document is too big to save. Split it into two.");
+    w(); await setDoc(ref, data, { merge: !!id });
+    return ref.id;
+  }),
+  deleteDoc: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "docs", id)); }),
 
   // ---------- past CXC papers ----------
   listPapers: wrap(async () => {
@@ -333,14 +363,14 @@ export const api = {
     const { id, ...data } = paper;
     data.teacherUid = t.uid; data.updatedAt = serverTimestamp();
     if (!id) data.createdAt = serverTimestamp(); else delete data.createdAt;
-    await setDoc(ref, data, { merge: !!id });
+    w(); await setDoc(ref, data, { merge: !!id });
     return ref.id;
   }),
   deletePaper: wrap(async (id) => {
     teacher();
-    const p = out(await getDoc(doc(db, "papers", id)));
-    for (const q of (p?.questions || [])) if (q.imageId) await deleteDoc(doc(db, "images", q.imageId)).catch(() => {});
-    await deleteDoc(doc(db, "papers", id));
+    const p = out(await getDocC(doc(db, "papers", id)));
+    for (const q of (p?.questions || [])) if (q.imageId) { w(); await deleteDoc(doc(db, "images", q.imageId)).catch(() => {}); }
+    w(); await deleteDoc(doc(db, "papers", id));
   }),
 
   // ---------- AI tutor ----------
@@ -367,3 +397,48 @@ export const api = {
     return data.text;
   },
 };
+
+// ------------------------------------------------------------------ read savings
+// Lists are kept for a short time, so moving between screens doesn't re-read the same documents.
+// Any change (save, delete, submit…) clears the kept copies, so nobody sees stale data after editing.
+const READS = ["listClasses", "listStudents", "listAssignments", "getAssignment", "getKey", "listSubmissions", "listSubmissionsForClass",
+  "getMyProgress", "listProgress", "getMySubmission", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listTeachers", "listErrors", "getUsage"];
+const KEEP_MS = 60_000;
+const kept = new Map();
+const NOT_CHANGES = new Set([...READS, "mode", "tutorAvailable", "onAuth", "logError", "getImage", "speakAudio", "askTutor", "stopActing"]);
+for (const name of Object.keys(api)) {
+  const fn = api[name]; if (typeof fn !== "function") continue;
+  if (READS.includes(name)) {
+    api[name] = async (...args) => {
+      const k = (current?.uid || "") + "|" + name + "|" + JSON.stringify(args);
+      const hit = kept.get(k);
+      if (hit && Date.now() - hit.t < KEEP_MS) return structuredClone(hit.v);
+      const v = await fn(...args);
+      kept.set(k, { t: Date.now(), v: structuredClone(v) });
+      return v;
+    };
+  } else if (!NOT_CHANGES.has(name)) {
+    api[name] = async (...args) => { try { return await fn(...args); } finally { kept.clear(); } };
+  }
+}
+api.forgetCache = () => kept.clear();
+
+// ------------------------------------------------------------------ usage meter
+// Each device adds up its own reads and writes and adds them to today's total every few minutes (one small write).
+const dayKey = () => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date()); // Firebase's day resets at midnight Pacific
+let flushing = false;
+async function flushUsage() {
+  if (flushing || !auth.currentUser || (usage.reads + usage.writes) < 1) return;
+  flushing = true; const r = usage.reads, wr = usage.writes + 1; usage.reads = 0; usage.writes = 0;
+  try { const d = dayKey(); await setDoc(doc(db, "usage", d), { day: d, reads: increment(r), writes: increment(wr) }, { merge: true }); }
+  catch (e) { usage.reads += r; usage.writes += wr - 1; }
+  flushing = false;
+}
+setInterval(flushUsage, 4 * 60_000);
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") flushUsage(); });
+api.getUsage = wrap(async () => {
+  const days = []; const now = Date.now();
+  for (let i = 0; i < 7; i++) days.push(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles" }).format(new Date(now - i * 86400000)));
+  const docs = await Promise.all(days.map(d => getDocC(doc(db, "usage", d)).then(out).catch(() => null)));
+  return days.map((d, i) => ({ day: d, reads: docs[i]?.reads || 0, writes: docs[i]?.writes || 0 }));
+});

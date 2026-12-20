@@ -27,6 +27,13 @@ async function loadTopics(subject) {
   return topics.map(t => ({ t, ...(data[t.id] || { s: "", n: [], k: [], q: [], hw: [] }) }));
 }
 
+/** One topic's content: { t, s, n: [[heading, text]], k, tip, q, hw, chem? } (chemistry built from its lessons + bank). */
+export async function topicData(subject, topicId) {
+  const data = await loadTopics(subject); const d = data.find(x => x.t.id === topicId); if (!d) return null;
+  if (d.chem?.lesson) { const l = d.chem.lesson; return { ...d, s: d.s || l.hook || "", n: (l.sections || []).map(x => [x.h, String(x.t || "").replace(/\*\*/g, "")]), k: (l.keyWords || l.terms || []).map(x => Array.isArray(x) ? x : [x, ""]), tip: (l.sections || []).map(x => x.tip).filter(Boolean)[0] || "" }; }
+  return d;
+}
+
 function mcqItem(newId, [text, options, answer, why, wrongWhy, tip], topic) {
   const sh = shuffleOpts(options, answer);
   const wrong = wrongWhy ? (() => { const idx = options.map((_, i) => i); return sh.options.map(o => wrongWhy[options.indexOf(o)] || ""); })() : sh.options.map(() => "");
@@ -101,6 +108,24 @@ function assignment(ctx, title, type, items, timeLimitMin, subject) {
     settings: { timeLimitMin: timeLimitMin || 0, shuffleQuestions: type === "test", shuffleOptions: false, tutor: type !== "test", showAnswers: true } };
   const key = Object.fromEntries(items.map(x => [x.q.id, x.k]));
   return { assignment: a, key };
+}
+
+/** Questions that could replace `q` (same topic first): from the library/question bank and the teacher's past papers. Returns [{ q, k, from }]. */
+export async function replacementsFor(subject, q, { newId, api } = {}) {
+  const data = await loadTopics(subject); const topicId = q.lesson || "";
+  const norm = (t) => String(t || "").trim().toLowerCase();
+  const same = data.filter(d => d.t.id === topicId), rest = data.filter(d => d.t.id !== topicId);
+  const out = [];
+  for (const d of [...same, ...(same.length ? [] : rest)]) {
+    if (q.type === "short" && (d.hw || []).length) for (const x of d.hw) out.push({ ...hwItem(newId, x, d.t), from: "Ready-made library" });
+    else for (const x of d.q || []) out.push({ ...mcqItem(newId, x, d.t), from: subject === "chemistry" ? "Question bank" : "Ready-made library" });
+  }
+  if (api?.listPapers) try {
+    const papers = await api.listPapers();
+    for (const p of papers) for (const pq of p.questions || []) if (pq.type === "mcq" && Number.isInteger(pq.answer) && (!topicId || pq.topic === topicId))
+      out.push({ q: { id: newId(), type: "mcq", text: pq.text, options: (pq.options || []).slice(), marks: 1, topic: TOPIC_INDEX[pq.topic]?.title || "", lesson: pq.topic || "", source: p.title || `${p.year} past paper`, ...(pq.imageId ? { imageId: pq.imageId } : {}) }, k: { answer: pq.answer, explanation: "" }, from: "Your past papers" });
+  } catch (e) {}
+  return out.filter(x => norm(x.q.text) !== norm(q.text) && (q.type !== "short" || x.q.type === "short") && (q.type === "short" || x.q.type === "mcq")).slice(0, 12);
 }
 
 // ------------------------------------------------------------------ copies already in the teacher's space

@@ -140,6 +140,7 @@ function tabs(active) {
     t("lessons", "Lessons", () => showLessons()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Study tools", () => showTools()),
+    t("docs", "Handouts", () => showDocs()),
     t("lab", "Virtual lab", () => showLab()));
   return h("nav", { class: "tabs" },
     t("classes", "Classes & students", showClasses),
@@ -147,6 +148,7 @@ function tabs(active) {
     t("gradebook", "Gradebook", () => showGradebook()),
     t("lessons", "Lessons", () => showLessons()),
     t("library", "Ready-made", () => showLibrary()),
+    t("docs", "Documents", () => showDocs()),
     t("papers", "Past papers", () => showPapers()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Teacher tools", () => showTools()),
@@ -176,13 +178,15 @@ async function feature(tab, file) {
   try { const mod = await import(file); const box = h("div"); shell(tabs(tab), box); return { mod, box }; }
   catch (e) { console.error(e); shell(tabs(tab), h("div", { class: "card" }, h("p", {}, "Couldn't load this page. Check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); return {}; }
 }
-const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid) });
+const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid),
+  openDocs: () => showDocs(), openDoc: (id) => showDocs({ docId: id }), openDocPlan: () => showDocs({ newPlan: true }) });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
 async function actAs(uid) {
   try { user = await api.actAs(uid); } catch (e) { return toast(e.message, "bad"); }
   learnMod?.lessonsChanged(); toast(`Opened ${user.name}'s space`); showClasses();
 }
 function stopActing() { user = api.stopActing(); learnMod?.lessonsChanged(); showAdmin(); }
+async function showDocs(extra = {}) { const { mod, box } = await feature("docs", "./docs.js"); if (mod) await mod.render(box, { ...featureCtx(), ...extra }); }
 async function showLibrary() { const { mod, box } = await feature("library", "./library.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
 async function showHelp() {
@@ -427,6 +431,8 @@ async function showAssignments() {
         toast(a.resultsReleased ? "Results hidden from students" : "Students can now see their marked test");
         showAssignments();
       } }, a.resultsReleased ? "Hide results" : "Release results") : null,
+      a.type !== "paper" ? h("button", { class: "btn small ghost", onclick: async () => { const [x, k] = await Promise.all([api.getAssignment(a.id), api.getKey(a.id)]); (await import("./preview.js")).previewAssignment(x, k?.answers || {}, { api }); } }, "Preview") : null,
+      a.type !== "paper" ? h("button", { class: "btn small ghost", onclick: () => printAssignment(a.id) }, "Print / save") : null,
       h("button", { class: "btn small ghost", onclick: () => duplicate(a) }, "Copy"),
       h("button", { class: "btn small danger", onclick: async (e) => {
         if (confirm(`Delete "${a.title}" and every student's answers to it?`)) busy(e.target, async () => { if (editorKeeper?.aid === a.id) { editorKeeper.saved(); editorKeeper.stop(); } clearDraft(`asg:${user.uid}:${a.id}`); await api.deleteAssignment(a.id); showAssignments(); });
@@ -536,9 +542,15 @@ function renderEditor(a, key, classes, first = false) {
         h("div", { class: "row tight" },
           h("button", { class: "btn tiny ghost", type: "button", disabled: i === 0, onclick: () => { [a.questions[i - 1], a.questions[i]] = [a.questions[i], a.questions[i - 1]]; renderEditor(a, key, classes); } }, "↑"),
           h("button", { class: "btn tiny ghost", type: "button", disabled: i === a.questions.length - 1, onclick: () => { [a.questions[i + 1], a.questions[i]] = [a.questions[i], a.questions[i + 1]]; renderEditor(a, key, classes); } }, "↓"),
+          h("button", { class: "btn tiny ghost", type: "button", title: "Swap this question for a similar one", onclick: (e) => replaceQuestion(a, key, classes, i, e.target) }, "Replace"),
+          h("button", { class: "btn tiny ghost", type: "button", onclick: () => { const nq = JSON.parse(JSON.stringify(q)); nq.id = newId(); a.questions.splice(i + 1, 0, nq); key[nq.id] = JSON.parse(JSON.stringify(key[q.id] || {})); renderEditor(a, key, classes); } }, "Duplicate"),
           h("button", { class: "btn tiny danger", type: "button", onclick: () => { if (confirm("Delete this question?")) { a.questions.splice(i, 1); delete key[q.id]; renderEditor(a, key, classes); } } }, "Delete"))),
       h("label", {}, "Question", h("textarea", { rows: 2, value: q.text || "", oninput: (e) => { q.text = e.target.value; } })),
-      q.imageId ? h("div", { class: "row" }, qImage(q), h("button", { class: "btn tiny ghost", type: "button", onclick: () => { delete q.imageId; renderEditor(a, key, classes); } }, "Remove picture")) : null,
+      q.imageId ? h("div", { class: "row" }, qImage(q), h("button", { class: "btn tiny ghost", type: "button", onclick: () => { delete q.imageId; renderEditor(a, key, classes); } }, "Remove picture"))
+        : h("label", { class: "btn tiny ghost file-btn" }, "+ Add a picture or diagram", h("input", { type: "file", accept: "image/*", class: "hidden", onchange: async (e) => {
+            const f = e.target.files[0]; if (!f) return;
+            try { toast("Adding the picture…"); q.imageId = await api.saveImage(await shrinkPicture(f)); renderEditor(a, key, classes); }
+            catch (x) { toast("Couldn't add that picture: " + x.message, "bad"); } } })),
       q.source ? h("p", { class: "muted small" }, "From: " + q.source) : null,
       h("div", { class: "row wrap" },
         h("label", { class: "grow" }, "Topic (optional)", h("input", { type: "text", value: q.topic || "", placeholder: "e.g. Mole concept", oninput: (e) => { q.topic = e.target.value; } })),
@@ -554,6 +566,11 @@ function renderEditor(a, key, classes, first = false) {
 
   const save = async (publish, btn) => {
     a.title = a.title.trim();
+    if (publish && !isPaper) { // never publish a quiz with a broken answer key
+      const { checkKey } = await import("./printables.js");
+      const errs = checkKey(a, key).filter(p => p.level === "error");
+      if (errs.length) return toast("Fix before publishing: " + errs.slice(0, 3).map(p => p.n ? `question ${p.n} ${p.msg}` : p.msg).join("; "), "bad");
+    }
     if (!a.title) return toast("Give it a title", "bad");
     if (publish && !a.classIds.length) return toast(classes.length ? "Tick at least one class to publish to" : "Make a class first (box above), then publish", "bad");
     if (isPaper) { if (!(Number(a.totalMarks) > 0)) return toast("Enter the total marks", "bad"); a.questions = []; }
@@ -650,6 +667,8 @@ function renderEditor(a, key, classes, first = false) {
         h("button", { class: "btn small ghost", type: "button", onclick: () => addQ("numeric") }, "+ Calculation"),
         h("button", { class: "btn small ghost", type: "button", onclick: () => addQ("short") }, "+ Short answer"))),
     h("div", { class: "sticky-actions" },
+      !isPaper ? h("button", { class: "btn ghost", onclick: async () => { const m = await import("./preview.js"); m.previewAssignment(a, key, { api }); } }, "Preview as student") : null,
+      !isPaper ? h("button", { class: "btn ghost", onclick: async () => { const m = await import("./printables.js"); m.openPrintDialog(a, key, { api, toast }); } }, "Print / save") : null,
       h("button", { class: "btn ghost", onclick: (e) => save(false, e.target) }, "Save as draft"),
       h("button", { class: "btn", onclick: (e) => save(true, e.target) }, a.published ? "Save & keep published" : "Publish to students")));
 }
@@ -679,6 +698,7 @@ async function loadMarked(aid) {
 }
 
 async function showSubmissions(aid) {
+  api.forgetCache?.(); // marks change as students submit: always show the latest
   shell(tabs("assignments"), h("p", { class: "muted" }, "Loading and marking…"));
   const { a, key, subs, students } = await loadMarked(aid);
   const byUid = Object.fromEntries(subs.map(s => [s.uid, s]));
@@ -809,6 +829,39 @@ async function showReview(aid, sid) {
 }
 const EVENT_LABEL = { left: "switched tab / left the page", blur: "clicked outside the test window", exitfs: "exited full-screen", paste: "tried to copy or paste", menu: "tried to right-click", start: "started" };
 
+// Shrinks a photo so it loads fast on phones and fits the database (under ~700 KB).
+async function shrinkPicture(file) {
+  if (!/^image\//.test(file.type)) throw new Error("Please choose a picture (JPG or PNG).");
+  const bmp = await createImageBitmap(file); let max = 1400, qual = 0.82, out = "";
+  for (let i = 0; i < 6; i++) {
+    const k = Math.min(1, max / Math.max(bmp.width, bmp.height)); const c = document.createElement("canvas"); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    out = c.toDataURL("image/jpeg", qual); if (out.length < 700000) return out; max *= 0.75; qual -= 0.08;
+  }
+  return out;
+}
+// "Replace": shows similar questions (same topic first) from the library, question bank and your past papers.
+async function replaceQuestion(a, key, classes, i, btn) {
+  const q = a.questions[i];
+  btn.disabled = true; btn.textContent = "Finding…";
+  let list = [];
+  try { const lib = await import("./library.js"); list = await lib.replacementsFor(curSubject(), q, { newId, api }); } catch (e) { console.error(e); }
+  btn.disabled = false; btn.textContent = "Replace";
+  const back = h("div", { class: "modal-back", role: "dialog", "aria-modal": "true" }); const close = () => back.remove();
+  back.addEventListener("click", (e) => { if (e.target === back) close(); });
+  const use = (it) => { const marks = q.marks; delete key[q.id]; it.q.marks = q.type === "short" ? it.q.marks : marks || it.q.marks; a.questions[i] = it.q; key[it.q.id] = it.k; close(); renderEditor(a, key, classes); toast(`Question ${i + 1} replaced`); };
+  back.append(h("div", { class: "modal" }, h("div", { class: "modal-head" }, h("h2", {}, `Replace question ${i + 1}`), h("button", { class: "btn tiny ghost", onclick: close }, "Close")),
+    h("p", { class: "muted small" }, q.lesson ? `Similar questions on ${TOPIC_INDEX[q.lesson]?.title || "this topic"}.` : "Tip: choose a “Lesson to revise” for this question to see questions on the same topic first."),
+    list.length ? h("div", { class: "replace-list" }, list.map(it => h("div", { class: "card replace-item" },
+      h("div", { class: "strong" }, it.q.text), it.q.type === "mcq" ? h("ol", { type: "A", class: "lib-opts" }, it.q.options.map((o, j) => h("li", { class: j === it.k.answer ? "right" : "" }, o))) : h("div", { class: "muted small" }, it.k.explanation),
+      h("div", { class: "row" }, h("span", { class: "muted small grow" }, it.from + (it.q.topic ? " · " + it.q.topic : "")), h("button", { class: "btn small", onclick: () => use(it) }, "Use this")))))
+      : h("p", {}, "No similar questions found. You can type a new one, or use “Make a quiz from…” above to write some with Prof. Atom.")));
+  document.body.append(back);
+}
+async function printAssignment(aid) {
+  const [a, k] = await Promise.all([api.getAssignment(aid), api.getKey(aid)]);
+  const m = await import("./printables.js"); m.openPrintDialog(a, k?.answers || {}, { api, toast });
+}
 function printSheet(a, key, sub, student) {
   const m = sub.manual ? null : markSubmission(a, key, sub);
   const score = sub.score ?? m?.score ?? 0, total = sub.total ?? m?.total ?? 0;
@@ -821,7 +874,7 @@ function printSheet(a, key, sub, student) {
       h("div", { class: "score-box" }, h("div", { class: "score-big" }, `${score}/${total}`), h("div", {}, pct(score, total) + "%"))),
     a.type === "test" ? h("div", { class: "small sheet-integrity" }, ev ? `Left the test screen ${ev} time(s).` : "Stayed on the test screen throughout.") : null,
     (a.questions || []).map((q, i) => {
-      const r = m.results[q.id];
+      const r = m?.results?.[q.id] || { marks: 0 };
       const ans = sub.answers?.[q.id];
       const full = Number(q.marks) || 1;
       return h("div", { class: "sheet-q" },
@@ -857,6 +910,7 @@ async function exportGradebookCsv(classId, cls) {
   downloadCsv(`${cls.name} gradebook.csv`, rows);
 }
 async function showGradebook(classId) {
+  api.forgetCache?.(); // marks change as students submit: always show the latest
   shell(tabs("gradebook"), h("p", { class: "muted" }, "Loading…"));
   const classes = await api.listClasses();
   if (!classes.length) return shell(tabs("gradebook"), h("h1", {}, "Gradebook"), quickClass(() => showGradebook(), "The gradebook shows marks for a class. Make a class first."));
@@ -1131,6 +1185,7 @@ function renderTake(a, sub) {
 }
 
 async function showResults(aid) {
+  api.forgetCache?.(); // marks change as students submit: always show the latest
   shell(h("p", { class: "muted" }, "Loading…"));
   const a = await api.getAssignment(aid);
   const sub = await api.getMySubmission(aid);
@@ -1217,7 +1272,7 @@ async function start() {
   // Everything a teacher sees is for the subject chosen at the top of the page.
   const forSubject = (x) => (x.subject || "chemistry") === curSubject();
   const raw = { listClasses: api.listClasses, createClass: api.createClass, listAssignments: api.listAssignments, listMyLessons: api.listMyLessons,
-    saveMyLesson: api.saveMyLesson, listPapers: api.listPapers, savePaper: api.savePaper, askTutor: api.askTutor };
+    saveMyLesson: api.saveMyLesson, listPapers: api.listPapers, savePaper: api.savePaper, askTutor: api.askTutor, listDocs: api.listDocs, saveDoc: api.saveDoc };
   api.listAllClasses = raw.listClasses;
   api.listClasses = async () => (await raw.listClasses()).filter(forSubject);
   api.createClass = (name) => raw.createClass(name, curSubject());
@@ -1227,6 +1282,8 @@ async function start() {
   api.listPapers = async () => (await raw.listPapers()).filter(forSubject);
   api.savePaper = (p) => raw.savePaper({ subject: curSubject(), ...p });
   api.askTutor = (p) => raw.askTutor({ subject: subj().name, ...p });
+  api.listDocs = async () => { const l = await raw.listDocs(); return user?.role === "teacher" ? l.filter(forSubject) : l; };
+  api.saveDoc = (d) => raw.saveDoc({ subject: curSubject(), ...d });
   // Error log (the owner sees these on the Admin page) — at most 5 per visit
   let errCount = 0;
   const report = (msg, stack) => { if (errCount++ < 5 && api.logError && !/ResizeObserver|Script error/.test(msg)) api.logError({ msg, stack, page: (document.querySelector(".tab.active")?.textContent || "login") }); };
