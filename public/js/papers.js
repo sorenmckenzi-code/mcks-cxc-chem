@@ -2,6 +2,7 @@
 // links each question to a syllabus topic, and those questions then appear on the matching lesson pages.
 // Past papers are CXC's copyright, so they are only ever shown to the teacher's own students.
 import { subjectOf, topicsFor, TOPIC_INDEX } from "./subjects.js";
+import { draftKeeper } from "./autosave.js";
 
 function h(tag, attrs = {}, ...kids) {
   const el = document.createElement(tag);
@@ -182,6 +183,7 @@ async function practice(root, ctx, id, given) {
     h("div", {}, (p.questions || []).map(qCard)));
 }
 
+let paperKeeper = null;
 async function editor(root, ctx, id) {
   const sj = subjectOf(ctx.subject), topics = topicsFor(sj.id);
   root.append(h("p", { class: "muted" }, "Loading…"));
@@ -189,7 +191,18 @@ async function editor(root, ctx, id) {
   const P = id ? JSON.parse(JSON.stringify(papers.find(x => x.id === id) || {})) : { year: new Date().getFullYear() - 1, session: "May/June", paper: "01", title: "", link: "", classIds: [], published: false, questions: [] };
   if (id && !P.id) { root.replaceChildren(h("p", { class: "empty" }, "Paper not found.")); return; }
   let dirty = false, status = "";
-  const touch = () => { dirty = true; window.onbeforeunload = () => "You have unsaved changes."; };
+  const touch = () => { dirty = true; window.onbeforeunload = () => "You have unsaved changes."; keeper.changed(); };
+  // Auto-save: a copy is kept on this device every few seconds; unpublished papers also save online by themselves.
+  const draftBanner = h("div"), autoStatus = h("span", { class: "muted small autosave-status", "aria-live": "polite" });
+  paperKeeper?.stop();
+  const keeper = paperKeeper = draftKeeper(`paper:${ctx.user?.uid || "me"}:${P.id || "new"}`, () => P, {
+    banner: draftBanner, status: autoStatus,
+    isDifferent: (st) => JSON.stringify(st) !== JSON.stringify(P),
+    onRestore: (st) => { for (const k of Object.keys(P)) delete P[k]; Object.assign(P, st); dirty = true; draw(); },
+    canCloudSave: () => !!P.id && !P.published && (P.questions || []).length > 0,
+    cloudSave: async () => { await ctx.api.savePaper(P); dirty = false; window.onbeforeunload = null; },
+    cloudText: "Draft saved automatically",
+  });
   const pasteBox = h("textarea", { rows: 6, placeholder: "Paste the text of the paper here (copy it from the PDF or a website)…" });
   const keyBox = h("textarea", { rows: 2, placeholder: "e.g. 1 B 2 D 3 A 4 C …   or just   BDAC…" });
   const fileIn = h("input", { type: "file", accept: "application/pdf,.pdf", class: "hidden" });
@@ -242,7 +255,7 @@ async function editor(root, ctx, id) {
     for (const q of P.questions) { if (q.type === "mcq") q.options = (q.options || []).map(o => String(o || "").trim()); delete q.needsFix; }
     await ctx.busy(btn, async () => {
       const newId = await ctx.api.savePaper(P);
-      P.id = newId; dirty = false; window.onbeforeunload = null; ctx.lessonsChanged?.();
+      P.id = newId; dirty = false; keeper.saved(); window.onbeforeunload = null; ctx.lessonsChanged?.();
       ctx.toast(P.published ? "Saved — your students can see these questions on their lessons" : "Saved as a draft", "good");
       draw();
     });
@@ -284,7 +297,8 @@ async function editor(root, ctx, id) {
     const mcqs = P.questions.filter(q => q.type === "mcq" && Number.isInteger(q.answer));
     root.replaceChildren(
       h("button", { class: "linkish", onclick: () => { if (!dirty || confirm("Leave without saving?")) { window.onbeforeunload = null; ctx.openPapers(); } } }, "← All past papers"),
-      h("div", { class: "page-head" }, h("h1", {}, P.id ? (P.title || paperTitle(P)) : `Add a past paper · ${sj.name}`)),
+      draftBanner,
+      h("div", { class: "page-head" }, h("h1", {}, P.id ? (P.title || paperTitle(P)) : `Add a past paper · ${sj.name}`), autoStatus),
       h("div", { class: "card" },
         h("div", { class: "row wrap" },
           h("label", {}, "Year", h("input", { type: "number", min: 1990, max: 2100, class: "narrow", value: P.year, oninput: (e) => { P.year = Number(e.target.value); touch(); } })),

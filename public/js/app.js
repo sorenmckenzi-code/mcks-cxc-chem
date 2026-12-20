@@ -3,6 +3,7 @@ import { markSubmission, markQuestion, formatAnswer, formatCorrect, pct, shuffle
 import { SAMPLE_QUIZ } from "./sample-quiz.js";
 import { Avatar, localTutor } from "./avatar.js";
 import * as motion from "./motion.js";
+import { draftKeeper, readDraft, clearDraft } from "./autosave.js";
 import { SUBJECTS, SUBJECT, subjectOf, subjectImage, topicsFor, TOPIC_INDEX } from "./subjects.js";
 
 let api;
@@ -127,7 +128,9 @@ function shell(...content) {
         h("span", {}, "DEMO MODE — data is saved in this browser only. Follow README.md to go live."),
         h("button", { class: "btn tiny ghost", onclick: async () => { if (confirm("Reset all demo data?")) { await api.resetDemo(); toast("Demo data reset"); } } }, "Reset demo"))
     : null;
-  root.replaceChildren(banner || "", header, h("main", { class: "container" }, ...content));
+  const acting = user?.actingAs ? h("div", { class: "acting-banner" }, h("span", {}, "You're in ", h("strong", {}, user.name || "this teacher"), "'s space (owner view). Anything you change is saved to their space."),
+    h("button", { class: "btn small", onclick: () => stopActing() }, "Back to my space")) : null;
+  root.replaceChildren(banner || "", acting || "", header, h("main", { class: "container" }, ...content));
   motion.toTop();
 }
 function tabs(active) {
@@ -143,6 +146,7 @@ function tabs(active) {
     t("assignments", "Work & tests", showAssignments),
     t("gradebook", "Gradebook", () => showGradebook()),
     t("lessons", "Lessons", () => showLessons()),
+    t("library", "Ready-made", () => showLibrary()),
     t("papers", "Past papers", () => showPapers()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Teacher tools", () => showTools()),
@@ -172,8 +176,14 @@ async function feature(tab, file) {
   try { const mod = await import(file); const box = h("div"); shell(tabs(tab), box); return { mod, box }; }
   catch (e) { console.error(e); shell(tabs(tab), h("div", { class: "card" }, h("p", {}, "Couldn't load this page. Check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); return {}; }
 }
-const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id) });
+const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid) });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
+async function actAs(uid) {
+  try { user = await api.actAs(uid); } catch (e) { return toast(e.message, "bad"); }
+  learnMod?.lessonsChanged(); toast(`Opened ${user.name}'s space`); showClasses();
+}
+function stopActing() { user = api.stopActing(); learnMod?.lessonsChanged(); showAdmin(); }
+async function showLibrary() { const { mod, box } = await feature("library", "./library.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
 async function showHelp() {
   const mod = await import("./help.js");
@@ -210,7 +220,7 @@ function showLogin() {
   const subjBox = h("div", { class: "subject-pick" }, SUBJECTS.map(sj => h("label", { class: "check" },
     h("input", { type: "checkbox", onchange: (e) => { e.target.checked ? picked.add(sj.id) : picked.delete(sj.id); } }), sj.name)));
   const nameRow = h("div", { class: "hidden" }, h("label", {}, "Name", tName), h("div", { class: "field-label" }, "Subjects you teach"), subjBox,
-    h("p", { class: "muted small" }, "New teacher accounts are checked and approved by the site owner before you can add classes."));
+    h("p", { class: "muted small" }, "New teacher accounts are checked and approved by the site owner before you can add classes. The site owner can also open your space to help you or fix things."));
   let signUp = false;
   const tBtn = h("button", { class: "btn", type: "submit" }, "Sign in");
   const toggle = h("button", { class: "linkish", type: "button", onclick: () => {
@@ -419,7 +429,7 @@ async function showAssignments() {
       } }, a.resultsReleased ? "Hide results" : "Release results") : null,
       h("button", { class: "btn small ghost", onclick: () => duplicate(a) }, "Copy"),
       h("button", { class: "btn small danger", onclick: async (e) => {
-        if (confirm(`Delete "${a.title}" and every student's answers to it?`)) busy(e.target, async () => { await api.deleteAssignment(a.id); showAssignments(); });
+        if (confirm(`Delete "${a.title}" and every student's answers to it?`)) busy(e.target, async () => { if (editorKeeper?.aid === a.id) { editorKeeper.saved(); editorKeeper.stop(); } clearDraft(`asg:${user.uid}:${a.id}`); await api.deleteAssignment(a.id); showAssignments(); });
       } }, "Delete")));
   shell(tabs("assignments"),
     h("div", { class: "page-head" }, h("h1", {}, "Classwork, homework & tests"),
@@ -453,10 +463,27 @@ async function showEditor(aid, preset) {
   a.settings = { timeLimitMin: 0, shuffleQuestions: false, shuffleOptions: false, tutor: true, showAnswers: true, ...(a.settings || {}) };
   try { quizMod = quizMod || await import("./cxc-quiz.js"); } catch (e) { quizMod = null; }
   if (preset) { for (const { q, k } of preset.items || []) { a.questions.push(q); key[q.id] = k; } if (preset.title) a.title = preset.title; if (preset.timeLimitMin) a.settings.timeLimitMin = preset.timeLimitMin; }
-  renderEditor(a, key, classes);
+  // Auto-save: a copy is kept on this device every few seconds; unpublished drafts also save online by themselves.
+  editorKeeper?.stop();
+  const orig = JSON.stringify({ a, key });
+  editorBanner = h("div");
+  editorKeeper = draftKeeper(`asg:${user.uid}:${a.id || "new"}`, () => ({ a, key }), {
+    banner: editorBanner, status: editorStatus,
+    isDifferent: (st) => JSON.stringify(st) !== orig,
+    onRestore: (st) => { for (const k of Object.keys(a)) delete a[k]; Object.assign(a, st.a); for (const k of Object.keys(key)) delete key[k]; Object.assign(key, st.key); renderEditor(a, key, classes); },
+    canCloudSave: () => !!a.id && !a.published && !!String(a.title || "").trim(),
+    cloudSave: async () => { await api.saveAssignment(JSON.parse(JSON.stringify(a)), JSON.parse(JSON.stringify(key))); },
+    cloudText: "Draft saved automatically",
+  });
+  editorKeeper.aid = a.id;
+  renderEditor(a, key, classes, true);
 }
+let editorKeeper = null, editorBanner = null;
+const editorStatus = h("span", { class: "muted small autosave-status", "aria-live": "polite" });
 
-function renderEditor(a, key, classes) {
+function renderEditor(a, key, classes, first = false) {
+  if (!first) editorKeeper?.changed();
+  setTimeout(() => { const m = document.querySelector("main.container"); if (m && !m.dataset.asave) { m.dataset.asave = "1"; const on = () => editorKeeper?.changed(); m.addEventListener("input", on); m.addEventListener("change", on); } }, 0);
   const isTest = a.type === "test", isPaper = a.type === "paper";
   const setS = (k, v) => { a.settings[k] = v; };
   const qCard = (q, i) => {
@@ -490,6 +517,10 @@ function renderEditor(a, key, classes) {
         h("label", {}, "Correct answer", h("input", { type: "number", step: "any", value: k.answer ?? "", oninput: (e) => { k.answer = e.target.value === "" ? "" : Number(e.target.value); } })),
         h("label", {}, "Unit (optional)", h("input", { type: "text", value: q.unit || "", placeholder: "g, mol, dm³", oninput: (e) => { q.unit = e.target.value; } })),
         h("label", {}, "Allowed error %", h("input", { type: "number", min: 0, step: "any", value: k.tolerancePct ?? 1, oninput: (e) => { k.tolerancePct = Number(e.target.value); } }))));
+    } else if (k.manual) {
+      body.push(h("label", {}, "Mark scheme (you mark this question by hand; students see it after you release results)",
+        h("textarea", { rows: 3, value: String(k.explanation || "").replace(/^Mark scheme: /, ""), oninput: (e) => { k.explanation = "Mark scheme: " + e.target.value; } })),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: true, onchange: (e) => { if (!e.target.checked) { k.manual = false; renderEditor(a, key, classes); } } }), "Marked by hand"));
     } else {
       body.push(h("label", {}, "Accepted answers (separate with commas — any one counts as correct)",
         h("input", { type: "text", value: Array.isArray(k.answer) ? k.answer.join(", ") : (k.answer || ""), placeholder: "ionic, electrovalent",
@@ -533,7 +564,7 @@ function renderEditor(a, key, classes) {
         if (publish && !String(q.text || "").trim()) return toast(`Question ${i + 1} has no text`, "bad");
         if (publish && q.type === "mcq" && !(Number.isInteger(k.answer) && q.options[k.answer]?.trim())) return toast(`Question ${i + 1}: tick the correct option`, "bad");
         if (publish && q.type === "numeric" && (k.answer === undefined || k.answer === "" || isNaN(k.answer))) return toast(`Question ${i + 1}: enter the correct number`, "bad");
-        if (publish && q.type === "short" && !(Array.isArray(k.answer) ? k.answer.length : String(k.answer || "").trim())) return toast(`Question ${i + 1}: enter at least one accepted answer`, "bad");
+        if (publish && q.type === "short" && !k.manual && !(Array.isArray(k.answer) ? k.answer.length : String(k.answer || "").trim())) return toast(`Question ${i + 1}: enter at least one accepted answer`, "bad");
         if (q.type !== "mcq") { delete q.options; delete q.profile; if (key[q.id]) { delete key[q.id].wrongWhy; delete key[q.id].tip; } }
         else {
           q.options = (q.options || []).map(o => String(o || "").trim());
@@ -550,7 +581,7 @@ function renderEditor(a, key, classes) {
     const toSave = JSON.parse(JSON.stringify(a));
     await busy(btn, async () => {
       const id = await api.saveAssignment(toSave, cleanKey);
-      a.id = id;
+      a.id = id; editorKeeper?.saved();
       toast(publish ? "Published — students can see it now" : "Saved as draft", "good");
       showAssignments();
     });
@@ -558,7 +589,8 @@ function renderEditor(a, key, classes) {
 
   shell(tabs("assignments"),
     h("div", { class: "page-head" }, h("div", {}, h("button", { class: "linkish", onclick: showAssignments }, "← Back"),
-      h("h1", {}, a.id ? "Edit" : "New classwork, homework or test"))),
+      h("h1", {}, a.id ? "Edit" : "New classwork, homework or test")), editorStatus),
+    editorBanner,
     h("div", { class: "card" },
       h("label", {}, "Title", h("input", { type: "text", value: a.title, placeholder: "e.g. Mole Concept Homework 3", oninput: (e) => { a.title = e.target.value; } })),
       h("div", { class: "row wrap" },
@@ -584,6 +616,8 @@ function renderEditor(a, key, classes) {
         isTest ? null : h("label", { class: "check" }, h("input", { type: "checkbox", checked: a.settings.tutor, onchange: (e) => setS("tutor", e.target.checked) }), `${SITE.tutorName} can give hints while working`),
         h("label", { class: "check" }, h("input", { type: "checkbox", checked: a.settings.showAnswers, onchange: (e) => setS("showAnswers", e.target.checked) }),
           isTest ? "Show students the correct answers when I release results" : "Show correct answers and explanations straight after submitting"),
+        h("label", { class: "check" }, h("input", { type: "checkbox", checked: !!a.lock, onchange: (e) => { a.lock = e.target.checked; } }),
+          "Keep as is (do not update)", h("span", { class: "muted small" }, a.lib ? " — from the ready-made library; tick this to stop library updates changing it" : " — the Update subject button will never change this")),
         isTest ? h("ul", { class: "muted small" },
           h("li", {}, "Opens full-screen; leaving the screen, switching tabs or exiting full-screen is recorded and shown to you."),
           h("li", {}, "Copy, paste and right-click are blocked. One attempt only. Auto-submits when time runs out."),
@@ -954,15 +988,27 @@ function renderTake(a, sub) {
   for (const q of a.questions) if (!order.includes(q.id)) order.push(q.id);
   let submitted = false;
   const saveState = h("span", { class: "save-state muted small" }, "");
-  let saveTimer = null;
+  let saveTimer = null, retryTimer = null;
+  // Auto-save: every change is kept on this device straight away, then saved online. If the internet drops,
+  // the device copy is kept and sent again as soon as the connection is back, so no answers are lost.
+  const localKey = `ans:${user.uid}:${a.id}`;
+  const local = readDraft(localKey);
+  if (local?.state && typeof local.state === "object") { Object.assign(answers, local.state); }
+  const saveNow = async () => {
+    clearTimeout(retryTimer);
+    if (submitted) return;
+    try { await api.saveMyAnswers(a.id, answers, isTest ? events : null); clearDraft(localKey); saveState.textContent = "✓ Saved"; }
+    catch (e) { saveState.textContent = "Saved on this device. Will save online when the internet is back."; retryTimer = setTimeout(saveNow, 20000); }
+  };
   const saveSoon = () => {
+    try { localStorage.setItem("mcks-draft:" + localKey, JSON.stringify({ t: Date.now(), state: answers })); } catch (e) {}
     saveState.textContent = "Saving…";
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(async () => {
-      try { await api.saveMyAnswers(a.id, answers, isTest ? events : null); saveState.textContent = "✓ Saved"; }
-      catch (e) { saveState.textContent = "⚠ Not saved — check your internet"; }
-    }, 1200);
+    saveTimer = setTimeout(saveNow, 1200);
   };
+  const onOnline = () => { if (readDraft(localKey)) saveNow(); };
+  window.addEventListener("online", onOnline);
+  if (local?.state) setTimeout(saveSoon, 300);
   const progress = h("span", { class: "muted small" });
   const updateProgress = () => { progress.textContent = `${order.filter(id => isAnswered(qById[id], answers[id])).length} of ${order.length} answered`; };
 
@@ -982,7 +1028,7 @@ function renderTake(a, sub) {
       input = h("div", { class: "row" }, h("input", { type: "text", inputmode: "decimal", class: "num-in", value: answers[id] ?? "", placeholder: "Your answer",
         oninput: (e) => { answers[id] = e.target.value; saveSoon(); updateProgress(); } }), q.unit ? h("span", {}, q.unit) : null);
     } else {
-      input = h("textarea", { rows: 2, value: answers[id] ?? "", placeholder: "Your answer",
+      input = h("textarea", { rows: q.long ? 6 : 2, value: answers[id] ?? "", placeholder: "Your answer",
         oninput: (e) => { answers[id] = e.target.value; saveSoon(); updateProgress(); } });
     }
     return h("div", { class: "card q" },
@@ -1007,8 +1053,8 @@ function renderTake(a, sub) {
     submitted = true;
     clearTimeout(saveTimer);
     await busy(submitBtn, async () => {
-      try { await api.submitMine(a.id, answers, isTest ? events : null); }
-      catch (e) { submitted = false; throw e; }
+      try { await api.submitMine(a.id, answers, isTest ? events : null); clearDraft(localKey); }
+      catch (e) { submitted = false; try { localStorage.setItem("mcks-draft:" + localKey, JSON.stringify({ t: Date.now(), state: answers })); } catch (x) {} throw new Error("Couldn't submit: check your internet and press Submit again. Your answers are kept on this device."); }
       if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) {} }
       toast(auto ? "Time's up — your answers were submitted" : "Submitted!", "good");
       showResults(a.id);
@@ -1079,7 +1125,8 @@ function renderTake(a, sub) {
     for (const [ev, fn] of Object.entries(handlers)) targets[ev].removeEventListener(ev, fn);
     clearInterval(tick);
     window.removeEventListener("beforeunload", beforeUnload);
-    clearTimeout(saveTimer);
+    clearTimeout(saveTimer); clearTimeout(retryTimer); window.removeEventListener("online", onOnline);
+    if (!submitted && readDraft(localKey)) saveNow(); // leaving with unsent answers: send them now
   };
 }
 

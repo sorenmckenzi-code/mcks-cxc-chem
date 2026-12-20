@@ -1,3 +1,4 @@
 Tabler Icons (MIT License) — https://tabler.io/icons — packaged from @iconify-json/tabler
 Patrick Hand font (SIL Open Font License 1.1) — Patrick Wagesreiter — packaged from @fontsource/patrick-hand
 GSAP (GreenSock standard no-charge license) — https://gsap.com/standard-license
+JSZip 3.10.1 (MIT License, dual MIT/GPLv3) — https://stuk.github.io/jszip/ — used to read PowerPoint (.pptx) files in the browser

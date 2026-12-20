@@ -63,8 +63,10 @@ function emitAuth() {
   const u = db.session ? db.users[db.session] : null;
   authCb && authCb(u ? clone(u) : null);
 }
+let acting = null; // the owner's "open this teacher's space" view
 function me() {
   const db = load();
+  if (acting && db.users[acting]) return db.users[acting];
   const u = db.session && db.users[db.session];
   if (!u) err("Not signed in.");
   return u;
@@ -90,6 +92,8 @@ export const api = {
   async teacherSignUp() { return this.demoLogin("teacher"); },
   async updateMyProfile(patch) { const u = me(); Object.assign(load().users[u.uid], clone(patch)); save(); },
   async claimAdmin() { const u = me(); load().users[u.uid].admin = true; save(); return true; },
+  async actAs(uid) { const db = load(); const real = db.users[db.session]; if (!real?.admin) err("Only the site owner can do this."); const t = db.users[uid]; if (!t || t.role !== "teacher") err("That teacher isn't approved yet."); acting = uid; return { ...clone(t), uid, actingAs: true, admin: false, ownerName: real.name }; },
+  stopActing() { acting = null; const db = load(); return clone(db.users[db.session]); },
   async listTeachers() { return clone(Object.values(load().users).filter(u => ["pending", "teacher"].includes(u.role))); },
   async setTeacherRole(uid, role) { load().users[uid].role = role; save(); },
   async logError(info) { const db = load(); db.errors = db.errors || {}; const id = "E" + uid(); db.errors[id] = { id, msg: String(info.msg).slice(0, 500), stack: String(info.stack || "").slice(0, 1500), page: info.page || "", at: Date.now(), role: db.session ? db.users[db.session]?.role : "" }; save(); },

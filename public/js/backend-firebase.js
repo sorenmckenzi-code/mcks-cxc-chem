@@ -41,12 +41,13 @@ function friendly(e) {
   return e instanceof Error ? e : new Error(String(e));
 }
 
-let current = null;
+let current = null, realProfile = null;
 const imgCache = new Map();
 let authCb = null;
 let emitSeq = 0;
 async function emit(user) {
   const seq = ++emitSeq;
+  realProfile = null;
   if (!user) { current = null; authCb && authCb(null); return; }
   const snap = await getDoc(doc(db, "users", user.uid)).catch(() => null);
   if (seq !== emitSeq) return; // a newer sign-in event already took over
@@ -97,6 +98,15 @@ export const api = {
     try { await updateDoc(doc(db, "users", u.uid), { admin: true }); current.admin = true; return true; } catch (e) { return false; }
   },
   // ---------- owner: approve teachers, see errors ----------
+  // The site owner opens a teacher's space: every read and write then uses that teacher's id,
+  // so lessons, classes and work stay owned by the teacher. Security rules allow this only for the owner.
+  actAs: wrap(async (uid) => {
+    const real = realProfile || current; if (!real?.admin) throw new Error("Only the site owner can do this.");
+    const snap = await getDoc(doc(db, "users", uid)); if (!snap.exists() || snap.data().role !== "teacher") throw new Error("That teacher isn't approved yet.");
+    realProfile = real; current = { ...snap.data(), uid, actingAs: true, admin: false, ownerName: real.name };
+    return { ...current };
+  }),
+  stopActing() { if (realProfile) { current = realProfile; realProfile = null; } return current ? { ...current } : null; },
   listTeachers: wrap(async () => {
     const [p, t] = await Promise.all(["pending", "teacher"].map(r => all(query(collection(db, "users"), where("role", "==", r)))));
     return [...p, ...t].map(x => ({ ...x, uid: x.id }));

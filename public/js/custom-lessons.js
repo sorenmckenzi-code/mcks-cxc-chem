@@ -1,3 +1,4 @@
+import { draftKeeper } from "./autosave.js";
 // Teacher-made lessons: the student view and the teacher's lesson builder.
 // A lesson = { id, title, summary, topic ("" or C01..C29), classIds [] (empty = every class), published, blocks [] }
 // Block types: text {title, body} · image {imageId, caption} · video {url, caption} · link {url, label}
@@ -99,15 +100,15 @@ function blockView(b, api, qState) {
 /** Student / teacher view of one teacher-made lesson. */
 export function renderCustomLesson(root, l, ctx, topicTitle) {
   stopLessonSims(); viewSubject = l.subject || ctx.subject || "chemistry";
-  const qState = { total: 0 };
-  root.append(h("div", { class: "lesson-page" },
-    h("button", { class: "linkish", onclick: () => (l.topic && ctx.openLesson ? ctx.openLesson(l.topic) : ctx.openList()) }, l.topic ? `← Back to ${topicTitle || "the topic"}` : "← All lessons"),
+  const qState = { total: 0 }, isPreview = l.id === "preview";
+  root.append(h("div", { class: "lesson-page" + (isPreview ? " lesson-preview" : "") },
+    isPreview ? null : h("button", { class: "linkish", onclick: () => (l.topic && ctx.openLesson ? ctx.openLesson(l.topic) : ctx.openList()) }, l.topic ? `← Back to ${topicTitle || "the topic"}` : "← All lessons"),
     h("div", { class: "lesson-hero" }, h("div", { class: "eyebrow" }, "From your teacher" + (topicTitle ? ` · ${topicTitle}` : "")), h("h1", {}, l.title || "Untitled lesson"),
       l.summary ? h("p", { class: "lead" }, l.summary) : null,
-      ctx.user?.role === "teacher" ? h("div", { class: "demo-buttons" }, h("span", { class: "chip " + (l.published ? "green" : "amber") }, l.published ? "Published" : "Draft — students can't see this"),
+      ctx.user?.role === "teacher" && !isPreview ? h("div", { class: "demo-buttons" }, h("span", { class: "chip " + (l.published ? "green" : "amber") }, l.published ? "Published" : "Draft — students can't see this"),
         h("button", { class: "btn small", onclick: () => ctx.editLesson(l.id) }, "Edit this lesson")) : null),
     (l.blocks || []).map(b => blockView(b, ctx.api, qState)),
-    h("div", { class: "card" }, h("p", { class: "muted" }, "Questions about this lesson?"), h("button", { class: "btn", onclick: () => ctx.openTeacher({ question: `Help me understand the lesson "${l.title}".`, custom: l.id }) }, "Ask Prof. Atom"))));
+    isPreview ? null : h("div", { class: "card" }, h("p", { class: "muted" }, "Questions about this lesson?"), h("button", { class: "btn", onclick: () => ctx.openTeacher({ question: `Help me understand the lesson "${l.title}".`, custom: l.id }) }, "Ask Prof. Atom"))));
 }
 
 /** Plain text of a lesson, used to help Prof. Atom answer questions about it. */
@@ -131,12 +132,25 @@ async function shrinkImage(file) {
   throw new Error("That picture is too big even after shrinking. Try a smaller one.");
 }
 
+const cleanLesson = (L) => ({ ...L, title: String(L.title || "").trim(), blocks: L.blocks.filter(b => !(b.type === "text" && !b.title && !b.body) && !(b.type === "video" && !b.url) && !(b.type === "link" && !b.url) && !(b.type === "image" && !b.imageId) && !(b.type === "question" && !b.q) && !(b.type === "whiteboard" && !b.script?.scenes?.length) && !(b.type === "sim" && !b.sim)) });
+let lessonKeeper = null;
 export function renderEditor(root, lesson, ctx, { topics, classes }) {
   const L = lesson ? JSON.parse(JSON.stringify(lesson)) : { title: "", summary: "", topic: ctx.presetTopic || "", classIds: [], published: false, blocks: [{ type: "text", title: "", body: "" }] };
   L.blocks = L.blocks || [];
   const removedImages = [];
-  let dirty = false; const touch = () => { dirty = true; status.textContent = "Unsaved changes"; };
+  let dirty = false; const touch = () => { dirty = true; status.textContent = "Unsaved changes"; keeper.changed(); };
   const status = h("span", { class: "muted small" }, lesson ? "Saved" : "New lesson — not saved yet");
+  // Auto-save: a copy is kept on this device every few seconds; unpublished drafts also save online by themselves.
+  const draftBanner = h("div");
+  lessonKeeper?.stop();
+  const keeper = lessonKeeper = draftKeeper(`lesson:${ctx.user?.uid || "me"}:${L.id || "new"}`, () => L, {
+    banner: draftBanner, status,
+    isDifferent: (st) => JSON.stringify(st) !== JSON.stringify(L),
+    onRestore: (st) => { keeper.stop(); root.replaceChildren(); renderEditor(root, st, ctx, { topics, classes }); },
+    canCloudSave: () => !!L.id && !L.published && !!String(L.title || "").trim(),
+    cloudSave: async () => { await ctx.api.saveMyLesson(cleanLesson(L)); dirty = false; },
+    cloudText: "Draft saved automatically",
+  });
   const err = h("div", { class: "error" });
   const blocksBox = h("div", { class: "block-list" });
 
@@ -151,6 +165,9 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
     classes.map(c => h("label", { class: "check" }, h("input", { type: "checkbox", "data-c": c.id, checked: L.classIds.includes(c.id), onchange: (e) => {
       L.classIds = L.classIds.filter(x => x !== c.id); if (e.target.checked) L.classIds.push(c.id);
       classBox.querySelector("input:not([data-c])").checked = !L.classIds.length; touch(); } }), c.name)));
+  let lockTouched = false; const origContent = JSON.stringify([L.title, L.summary, L.blocks]);
+  const lockIn = h("input", { type: "checkbox", checked: !!L.lock, onchange: (e) => { L.lock = e.target.checked; lockTouched = true; touch(); } });
+  const lockBox = h("label", { class: "check" }, lockIn, "Keep as is (do not update)", h("span", { class: "muted small" }, L.lib ? " — from the ready-made library; tick this so library updates never change it" : " — the Update subject button will never change this lesson"));
   const pub = h("input", { type: "checkbox", checked: L.published, onchange: (e) => { L.published = e.target.checked; touch(); } });
 
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= L.blocks.length) return; [L.blocks[i], L.blocks[j]] = [L.blocks[j], L.blocks[i]]; touch(); drawBlocks(); };
@@ -226,13 +243,15 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
   const save = async (andView) => {
     err.textContent = "";
     if (!L.title.trim()) { err.textContent = "Give the lesson a title first."; title.focus(); return; }
-    const clean = { ...L, title: L.title.trim(), blocks: L.blocks.filter(b => !(b.type === "text" && !b.title && !b.body) && !(b.type === "video" && !b.url) && !(b.type === "link" && !b.url) && !(b.type === "image" && !b.imageId) && !(b.type === "question" && !b.q) && !(b.type === "whiteboard" && !b.script?.scenes?.length) && !(b.type === "sim" && !b.sim)) };
+    // A library lesson you have edited is kept as is automatically, so library updates never overwrite your changes.
+    if (L.lib && !lockTouched && !L.lock && JSON.stringify([L.title, L.summary, L.blocks]) !== origContent) { L.lock = true; lockIn.checked = true; }
+    const clean = cleanLesson(L);
     if (JSON.stringify(clean).length > 900000) { err.textContent = "This lesson is too long to save in one piece. Split it into two lessons."; return; }
     status.textContent = "Saving…";
     try {
       L.id = await ctx.api.saveMyLesson(clean);
       for (const id of removedImages.splice(0)) ctx.api.deleteImage(id).catch(() => {});
-      dirty = false; status.textContent = "Saved ✓";
+      dirty = false; keeper.saved(); status.textContent = "Saved ✓";
       ctx.lessonsChanged();
       if (andView) ctx.openCustom(L.id);
     } catch (x) { status.textContent = ""; err.textContent = "Couldn't save: " + x.message; }
@@ -240,15 +259,17 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
   const del = async () => {
     if (!L.id) { ctx.openList(); return; }
     if (!confirm("Delete this lesson for good? Students will no longer see it.")) return;
+    keeper.saved(); keeper.stop();
     try { await ctx.api.deleteMyLesson(L.id); ctx.lessonsChanged(); ctx.openList(); } catch (x) { err.textContent = x.message; }
   };
   window.onbeforeunload = () => (dirty ? "You have unsaved changes." : undefined);
 
   root.append(h("div", { class: "editor" },
     h("button", { class: "linkish", onclick: () => { if (!dirty || confirm("Leave without saving?")) { window.onbeforeunload = null; ctx.openList(); } } }, "← All lessons"),
+    draftBanner,
     h("div", { class: "page-head" }, h("h1", {}, lesson ? "Edit lesson" : "New lesson"), h("p", { class: "muted" }, "Build your lesson from parts: text, pictures, videos, links and quiz questions. Students see it in their Lessons tab once you publish it.")),
     h("div", { class: "card" }, field("Lesson title", title), field("Short description", summary), field("Where should it appear?", topicSel), h("div", { class: "field" }, h("span", { class: "field-label" }, "Which classes can see it?"), classBox),
-      h("label", { class: "check big-check" }, pub, h("span", {}, h("strong", {}, "Published"), " — tick this when it's ready for students. Untick to hide it again."))),
+      h("label", { class: "check big-check" }, pub, h("span", {}, h("strong", {}, "Published"), " — tick this when it's ready for students. Untick to hide it again.")), lockBox),
     blocksBox,
     h("div", { class: "card add-bar" }, h("span", { class: "strong" }, "Add:"), Object.entries(NAMES).map(([t, n]) => h("button", { class: "btn small secondary", type: "button", onclick: () => add(t) }, "+ " + n))),
     h("div", { class: "editor-actions" }, h("button", { class: "btn", onclick: () => save(false) }, "Save"), h("button", { class: "btn secondary", onclick: () => save(true) }, "Save & preview"), status,

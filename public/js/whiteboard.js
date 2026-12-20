@@ -463,6 +463,8 @@ export function cleanScript(x) {
   if (!scenes.length) return null;
   const out = { title: String(x.title || "Whiteboard lesson").slice(0, 80), scenes };
   if (x.source) out.source = String(x.source).slice(0, 300);
+  if (typeof x.subject === "string") out.subject = x.subject.slice(0, 40);
+  if (typeof x.host === "string") out.host = x.host.slice(0, 20);
   return out;
 }
 /** Simple text format a teacher can type: "# Title", then one scene per paragraph. The first line is spoken; lines below

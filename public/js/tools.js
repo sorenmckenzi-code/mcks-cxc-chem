@@ -69,7 +69,14 @@ async function whiteboard(box, ctx, opts) {
   const stage = h("div", { class: "wb-stage" });
   const note = h("p", { class: "muted small" });
   let player = null, script = null;
-  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s, { api: ctx.api, subject: ctx.subject }); scriptBox.value = wb.scriptToText(s); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  // Auto-save: the script you are writing (or the last animation made) is kept on this device.
+  const wbBanner = h("div");
+  const { draftKeeper } = await import("./autosave.js");
+  const keeper = draftKeeper(`wbscript:${ctx.user?.uid || "me"}`, () => scriptBox.value, { banner: wbBanner, localText: "",
+    isDifferent: (st) => !!String(st || "").trim() && st !== scriptBox.value,
+    onRestore: (st) => { scriptBox.value = st; const d = scriptBox.closest("details"); if (d) d.open = true; } });
+  scriptBox.addEventListener("input", () => keeper.changed());
+  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s, { api: ctx.api, subject: ctx.subject }); scriptBox.value = wb.scriptToText(s); keeper.changed(); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const actions = h("div", { class: "row", hidden: true },
     teacher ? h("button", { class: "btn secondary", type: "button", onclick: (e) => ctx.busy(e.target, async () => {
       const id = await ctx.api.saveMyLesson({ title: script.title, summary: "Whiteboard animation", topic: "", classIds: [], published: false, blocks: [{ type: "whiteboard", script }] });
@@ -98,7 +105,7 @@ async function whiteboard(box, ctx, opts) {
     const s = await wb.scriptFromWikipedia(t, { scenes: n });
     show(s, mode === "best" ? "Prof. Atom was busy, so this was made from Wikipedia (free, no limit)." : "Made from Wikipedia (free, no limit). Edit the script below to change any words.");
   };
-  box.append(h("div", { class: "page-head" }, h("h1", {}, "Whiteboard animator")),
+  box.append(wbBanner, h("div", { class: "page-head" }, h("h1", {}, "Whiteboard animator")),
     h("p", { class: "muted" }, `Type any topic from any subject. The site writes the scenes, draws them by hand with icons, photos and diagrams, and reads them aloud. It's free to make and play as many as you like.`),
     h("div", { class: "card" },
       h("label", {}, "What should it teach?", topic), topicPicker(ctx, v => { topic.value = v; }),

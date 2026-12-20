@@ -81,10 +81,49 @@ const TEACHER = [
     "Open the class and click 1. Graduate whole class. The students can no longer sign in.",
     "When you no longer need their work, click 2. Download grades & delete graduated. This saves the marks to a file and then deletes the students.",
   ], []],
+  ["Use the ready-made library", "Lessons, explainer animations, quizzes, homework and practice exams for every subject, written for the CSEC syllabus.", [
+    "Open Ready-made. It shows everything for the subject chosen at the top of the page.",
+    "Press Preview on anything to see it first: lessons open in full, and quizzes and homework show the answers and mark schemes.",
+    "Press Add to my space for the ones you want. They arrive as drafts in Lessons or Work & tests, and students see nothing yet.",
+    "Open the draft, change anything you like, tick your classes and publish it.",
+  ], ["Homework and Paper 2 questions are marked by you: the mark scheme shows when you mark them.", "Quizzes and tests mix up the answer letters each time you add them."]],
+  ["Update subject: get everything new", "One button finds what's new or improved in the library.", [
+    "Open Ready-made and press Update subject.",
+    "It lists every new item and every item with an update. Preview any of them.",
+    "Untick anything you don't want, then press Add the ticked items.",
+  ], ["Anything marked “Keep as is (do not update)” is never changed.", "Work that students can already see (published) is never changed by an update.", "When you edit a lesson that came from the library, it is kept as is automatically, so your changes are safe."]],
+  ["Keep as is (do not update)", "Protect your own version of a lesson or a piece of work.", [
+    "Open the lesson (Edit this lesson) or the work in Work & tests.",
+    "Tick “Keep as is (do not update)” and save.",
+    "Untick it any time if you want library updates again.",
+  ], []],
+  ["Make a lesson from your PowerPoint", "Turn your slides into a lesson your students can open on any phone.", [
+    "Open Ready-made and press Upload a PowerPoint.",
+    "Choose your .pptx file and the topic it belongs to.",
+    "Leave “Also write a quiz” ticked if you want Prof. Atom to write quiz questions from your slides.",
+    "Press Make the lesson. It builds a draft lesson with your slide text, pictures and a whiteboard animation.",
+    "Open it, check it and publish it.",
+  ], ["Old .ppt files: open them in PowerPoint and choose File → Save As → PowerPoint Presentation (.pptx) first.", "Upload a newer version of the same file and the lesson is updated, unless you marked it “Keep as is”."]],
+  ["Use the simulations", "Every subject has hands-on simulations that follow CSEC content.", [
+    "Open Virtual lab and pick a simulation. Move the sliders and watch what changes.",
+    "Each simulation explains the science and the formula it uses under “The science behind it”.",
+    "To put one in a lesson, edit the lesson and press + Simulation.",
+  ], ["Topic pages show a “Try the simulation” button when one fits."]],
+  ["Auto-save: your work is never lost", "", [
+    "While you write a lesson, a quiz or a past paper, the site keeps a copy on your device every few seconds.",
+    "Drafts that students can't see yet also save online by themselves.",
+    "If the page closes before you save, open the same editor again and press Bring them back.",
+  ], ["Published work is only changed when you press Save, so students never see half-finished edits."]],
   ["Approve new teachers (site owner only)", "", [
     "Open the Admin tab.",
     "Under Teachers waiting for approval, click Approve or Reject.",
     "The error log below shows any problems people ran into on the site.",
+  ], []],
+  ["Open a teacher's space (site owner only)", "See and edit any teacher's classes, students, lessons, papers and work.", [
+    "Open the Admin tab.",
+    "Next to the teacher's name, click Open their space.",
+    "A dark bar at the top shows whose space you're in. Anything you add or change is saved to their space.",
+    "Click Back to my space when you're done.",
   ], []],
 ];
 const STUDENT = [
@@ -95,7 +134,7 @@ const STUDENT = [
   ], ["Lost your slip? Ask your teacher. They can see your pass key."]],
   ["Do your work", "", [
     "My work lists everything your teacher has set. Click Start.",
-    "Your answers save by themselves as you go.",
+    "Your answers save by themselves as you go. If the internet drops, they are kept on your phone or computer and sent as soon as you're back online.",
     "Click Submit when you've finished.",
   ], ["In a test, stay on the test screen. Leaving it, switching tabs or exiting full screen is recorded for your teacher. You get one try, and it hands in by itself when time runs out."]],
   ["Fix your mistakes", "After a quiz you can learn each question you got wrong.", [

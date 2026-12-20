@@ -43,5 +43,20 @@ ok(Object.keys(icons.icons).length > 4000 && icons.icons.heart && icons.icons.mi
 const dm = await imp("wb-demos.js");
 ok(Object.keys(dm.DEMO_LIST).length >= 20 && dm.DEMO_HELP.includes("lens:convex"), "whiteboard demonstrations listed");
 ok(wb.demosFor("the water cycle")[0].startsWith("cycle:") && wb.demosFor("Ohm's law and circuits").length > 0, "topics get matching demonstrations");
+// ready-made library: every topic has complete, well-formed content
+const subjMod = await imp("subjects.js");
+for (const [sid, file] of [["biology", "lib-biology.js"], ["physics", "lib-physics.js"], ["agriculture", "lib-agriculture.js"], ["hsb", "lib-hsb.js"], ["integrated-science", "lib-integrated.js"], ["environmental-science", "lib-environmental.js"]]) {
+  const data = (await imp(file)).default, topics = subjMod.topicsFor(sid);
+  const bad = [];
+  for (const t of topics) {
+    const d = data[t.id]; if (!d) { bad.push(t.id + " missing"); continue; }
+    if (!d.s || !(d.n?.length >= 3) || !(d.k?.length >= 2) || !d.tip) bad.push(t.id + " notes");
+    for (const [q, o, a, why] of d.q || []) if (!q || !Array.isArray(o) || o.length !== 4 || !(a >= 0 && a < 4) || !why || new Set(o).size !== 4) bad.push(t.id + " mcq: " + String(q).slice(0, 40));
+    if (!(d.q?.length >= 4)) bad.push(t.id + " needs 4 MCQs");
+    for (const [q, m, sch] of d.hw || []) if (!q || !(m > 0) || !sch) bad.push(t.id + " homework");
+  }
+  for (const k of Object.keys(data)) if (!topics.some(t => t.id === k)) bad.push(k + " is not a topic");
+  ok(!bad.length, `library content complete: ${sid}${bad.length ? " → " + bad.slice(0, 5).join("; ") : ""}`);
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nAll checks passed");
 process.exit(fails ? 1 : 0);

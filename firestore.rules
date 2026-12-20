@@ -25,6 +25,11 @@ service cloud.firestore {
 
     // ---------- people ----------
     match /users/{uid} {
+      // the site owner can open any teacher's space (classes, students, work, lessons, papers) to help or edit
+      allow read: if isAdmin();
+      allow create: if isAdmin() && request.resource.data.role == 'student';
+      allow update: if isAdmin() && resource.data.role == 'student' && request.resource.data.role == 'student';
+      allow delete: if isAdmin() && resource.data.role == 'student';
       allow get: if signedIn() && request.auth.uid == uid;
       allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
       // the owner can list teachers (to approve new ones)
@@ -54,6 +59,7 @@ service cloud.firestore {
 
     // ---------- classes ----------
     match /classes/{cid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       allow read, delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
       allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
@@ -62,6 +68,7 @@ service cloud.firestore {
 
     // ---------- work & tests (questions only — no answers here) ----------
     match /assignments/{aid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
         || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
@@ -73,6 +80,7 @@ service cloud.firestore {
     // ---------- answer keys: students can only see them AFTER submitting
     //            (and for tests, only after the teacher releases results) ----------
     match /keys/{aid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid || studentMayReadKey(aid));
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
       allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid
@@ -82,6 +90,7 @@ service cloud.firestore {
 
     // ---------- teacher-made lessons and their pictures ----------
     match /lessons/{lid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
         || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
@@ -90,6 +99,7 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
     match /images/{iid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
         || (isStudent() && resource.data.teacherUid == me().teacherUid));
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid
@@ -99,6 +109,7 @@ service cloud.firestore {
 
     // ---------- past CXC papers (only the teacher's own students can read them) ----------
     match /papers/{pid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
         || (isStudent() && resource.data.published == true && resource.data.teacherUid == me().teacherUid));
       allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
@@ -117,6 +128,7 @@ service cloud.firestore {
 
     // ---------- "teach until I understand" progress (id = assignmentId_studentUid) ----------
     match /progress/{pid} {
+      allow read: if isAdmin();
       allow get: if isStudent() && pid.split('_')[1] == request.auth.uid;
       allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
       allow create, update: if isStudent()
@@ -128,6 +140,7 @@ service cloud.firestore {
 
     // ---------- students' answers ----------
     match /submissions/{sid} {
+      allow read, write: if isAdmin(); // the site owner can help in any teacher's space
       // A student may look up their own (id = assignmentId_studentUid)
       allow get: if isStudent() && sid.split('_')[1] == request.auth.uid;
       allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;

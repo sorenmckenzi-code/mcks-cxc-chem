@@ -32,7 +32,7 @@ export async function render(root, ctx) {
     h("section", { class: "card" }, h("h2", {}, `Teachers (${approved.length})`),
       h("table", { class: "table" }, h("thead", {}, h("tr", {}, ["Name", "Email", "Subjects", ""].map(x => h("th", {}, x)))),
         h("tbody", {}, approved.map(t => h("tr", {}, h("td", {}, t.name, t.admin ? h("span", { class: "chip blue" }, "owner") : null), h("td", {}, t.email), h("td", {}, subjNames(t.subjects)),
-          h("td", { class: "actions" }, t.uid === ctx.user.uid || t.admin ? null : h("button", { class: "btn tiny ghost", onclick: (e) => { if (confirm(`Remove ${t.name}'s access? Their classes stay saved; they just can't sign in to use them until you approve them again.`)) set(t, "pending", e.target); } }, "Remove access"))))))),
+          h("td", { class: "actions" }, t.uid === ctx.user.uid || t.admin || t.role !== "teacher" || !ctx.openTeacherSpace ? null : h("button", { class: "btn tiny", onclick: () => ctx.openTeacherSpace(t.uid) }, "Open their space"), " ", t.uid === ctx.user.uid || t.admin ? null : h("button", { class: "btn tiny ghost", onclick: (e) => { if (confirm(`Remove ${t.name}'s access? Their classes stay saved; they just can't sign in to use them until you approve them again.`)) set(t, "pending", e.target); } }, "Remove access"))))))),
     h("section", { class: "card" }, h("h2", {}, `Error log (${errors.length})`),
       h("p", { class: "muted small" }, "Problems the website ran into for anyone using it (no student names are recorded). Send these to Claude to fix."),
       errors.length ? h("div", { class: "err-list" }, errors.slice(0, 60).map(e => h("details", { class: "err" },
