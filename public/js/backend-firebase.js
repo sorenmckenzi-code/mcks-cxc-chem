@@ -3,7 +3,7 @@ import { firebaseConfig, TUTOR_URL } from "./config.js";
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
   getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged,
-  signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut,
+  signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where,
@@ -130,6 +130,10 @@ export const api = {
     return list.map(e => ({ ...e, at: e.at?.toMillis ? e.at.toMillis() : e.at })).sort((a, b) => (b.at || 0) - (a.at || 0)).slice(0, 200);
   }),
   deleteError: wrap(async (id) => { w(); await deleteDoc(doc(db, "errors", id)); }),
+  async resetPassword(email) {
+    if (String(email).toLowerCase().endsWith("@" + STUDENT_DOMAIN)) throw new Error("Students: ask your teacher for a new pass key.");
+    try { await sendPasswordResetEmail(auth, String(email).trim()); } catch (e) { if (!String(e.code || "").includes("user-not-found")) throw friendly(e); }
+  },
   studentSignIn: wrap(async (code, no, pin) => {
     await signInWithEmailAndPassword(auth, studentEmail(code, no), String(pin).trim());
   }),
@@ -260,6 +264,7 @@ export const api = {
     const t = teacher();
     return all(query(collection(db, "progress"), where("teacherUid", "==", t.uid), where("aid", "==", aid)));
   }),
+  listMySubmissions: wrap(async () => { const u = me(); return all(query(collection(db, "submissions"), where("uid", "==", u.uid))); }),
   async getMySubmission(aid) {
     const u = me();
     try { return out(await getDocC(doc(db, "submissions", aid + "_" + u.uid))); } catch (e) { return null; }
@@ -329,6 +334,17 @@ export const api = {
     return url;
   }),
   deleteImage: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "images", id)); }),
+
+  // ---------- class notices ----------
+  listNotices: wrap(async () => {
+    const u = me();
+    if (u.role === "teacher") return all(query(collection(db, "notices"), where("teacherUid", "==", u.uid)));
+    if (!u.teacherUid) return [];
+    const list = await all(query(collection(db, "notices"), where("teacherUid", "==", u.teacherUid)));
+    return list.filter(n => !(n.classIds || []).length || n.classIds.includes(u.classId));
+  }),
+  saveNotice: wrap(async (n) => { const t = teacher(); const ref = doc(collection(db, "notices")); w(); await setDoc(ref, { text: String(n.text || "").slice(0, 600), classIds: n.classIds || [], subject: n.subject || "", teacherUid: t.uid, createdAt: serverTimestamp() }); return ref.id; }),
+  deleteNotice: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "notices", id)); }),
 
   // ---------- documents (lesson plans, worksheets, handouts) ----------
   listDocs: wrap(async () => {
@@ -402,10 +418,10 @@ export const api = {
 // Lists are kept for a short time, so moving between screens doesn't re-read the same documents.
 // Any change (save, delete, submit…) clears the kept copies, so nobody sees stale data after editing.
 const READS = ["listClasses", "listStudents", "listAssignments", "getAssignment", "getKey", "listSubmissions", "listSubmissionsForClass",
-  "getMyProgress", "listProgress", "getMySubmission", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listTeachers", "listErrors", "getUsage"];
+  "getMyProgress", "listProgress", "getMySubmission", "listMySubmissions", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listNotices", "listTeachers", "listErrors", "getUsage"];
 const KEEP_MS = 60_000;
 const kept = new Map();
-const NOT_CHANGES = new Set([...READS, "mode", "tutorAvailable", "onAuth", "logError", "getImage", "speakAudio", "askTutor", "stopActing"]);
+const NOT_CHANGES = new Set([...READS, "mode", "tutorAvailable", "onAuth", "logError", "resetPassword", "getImage", "speakAudio", "askTutor", "stopActing"]);
 for (const name of Object.keys(api)) {
   const fn = api[name]; if (typeof fn !== "function") continue;
   if (READS.includes(name)) {

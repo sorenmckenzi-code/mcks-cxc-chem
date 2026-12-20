@@ -184,5 +184,6 @@ export function render(root, ctx) {
     role !== "teacher" ? group("For students", STUDENT, role === "student") : null,
     group("Phones and tablets", BOTH, false));
   root.append(h("div", { class: "page-head" }, h("h1", {}, "Help"), ctx.back ? h("button", { class: "btn ghost small", onclick: ctx.back }, "Back") : null),
-    h("p", { class: "muted" }, "Short step-by-step guides. Click a heading to open it."), search, list);
+    h("p", { class: "muted" }, "Short step-by-step guides. Click a heading to open it."), search, list,
+    ctx.openPrivacy ? h("p", { class: "muted small" }, h("button", { class: "linkish", onclick: ctx.openPrivacy }, "Privacy: what this site keeps and who can see it")) : null);
 }

@@ -673,3 +673,8 @@ img, svg, video, iframe { max-width: 100%; }
 .doc-page blockquote { border-left: 4px solid var(--margin, #c8423b); margin: .5rem 0; padding: .2rem .8rem; background: #fffbea; }
 .lib-card-btn { text-align: left; font: inherit; cursor: pointer; }
 @media (max-width: 760px) { .doc-page { padding: 1rem; } }
+.topic-row { grid-template-columns: minmax(8rem, 16rem) 1fr auto; } .topic-bars { margin: .5rem 0 1rem; }
+.report-sum { display: flex; gap: 2.5rem; margin: .4rem 0 .6rem; }
+.notice-row { display: flex; gap: .8rem; align-items: flex-start; padding: .5rem 0; border-bottom: 1px dashed var(--line); } .notice-row:last-child { border-bottom: 0; }
+.notices { border-left: 4px solid var(--margin, #c8423b); }
+.site-foot { text-align: center; margin: 1.5rem 0 .5rem; }

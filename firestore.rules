@@ -107,6 +107,15 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
 
+    // ---------- class notices: the teacher posts; their own students read ----------
+    match /notices/{nid} {
+      allow read, write: if isAdmin();
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid && request.resource.data.text is string && request.resource.data.text.size() <= 600;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
     // ---------- documents: lesson plans, worksheets, handouts (shared ones readable by the teacher's own students) ----------
     match /docs/{did} {
       allow read, write: if isAdmin(); // the site owner can help in any teacher's space
@@ -159,8 +168,9 @@ service cloud.firestore {
     // ---------- students' answers ----------
     match /submissions/{sid} {
       allow read, write: if isAdmin(); // the site owner can help in any teacher's space
-      // A student may look up their own (id = assignmentId_studentUid)
+      // A student may look up their own (id = assignmentId_studentUid), or list all of their own at once
       allow get: if isStudent() && sid.split('_')[1] == request.auth.uid;
+      allow list: if isStudent() && resource.data.uid == request.auth.uid;
       allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
 
       // Student starts work: server sets the start time; students can never write scores.

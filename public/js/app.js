@@ -193,8 +193,9 @@ async function showHelp() {
   const mod = await import("./help.js");
   const box = h("div");
   shell(user ? tabs("") : "", box);
-  mod.render(box, { user, back: user ? null : () => showLogin() });
+  mod.render(box, { user, back: user ? null : () => showLogin(), openPrivacy: () => showPrivacy() });
 }
+async function showPrivacy() { const mod = await import("./privacy.js"); const box = h("div"); shell(user ? tabs("") : "", box); mod.render(box, { back: () => (!user ? showLogin() : user.role === "teacher" ? showClasses() : showStudentHome()) }); }
 async function showAdmin() { const { mod, box } = await feature("admin", "./admin.js"); if (mod) await mod.render(box, featureCtx()); }
 function showProfile() {
   const chosen = new Set(mySubjects());
@@ -247,7 +248,11 @@ function showLogin() {
       } else await api.teacherSignIn(tEmail.value, tPw.value);
     });
   } }, h("h2", {}, "Teacher sign in"), nameRow,
-    h("label", {}, "Email", tEmail), h("label", {}, "Password", tPw), tBtn, toggle);
+    h("label", {}, "Email", tEmail), h("label", {}, "Password", tPw), tBtn, toggle,
+    h("button", { class: "linkish small", type: "button", onclick: async (e) => {
+      const em = tEmail.value.trim(); if (!em) { toast("Type your email first, then click Forgot password", "bad"); tEmail.focus(); return; }
+      busy(e.target, async () => { await api.resetPassword(em); toast("If that email has a teacher account, a reset link is on its way. Check your inbox and spam folder.", "good"); });
+    } }, "Forgot password?"));
 
   const studentForm = h("form", { class: "card login-card", onsubmit: (e) => {
     e.preventDefault();
@@ -277,7 +282,8 @@ function showLogin() {
     h("div", { class: "hero-strip" }, SUBJECTS.map(sj => h("figure", { style: `--c:${sj.color}` },
       h("img", { src: subjectImage(sj.id), alt: "", loading: "eager", decoding: "async" }),
       h("figcaption", { title: sj.blurb }, sj.name)))));
-  shell(hero, demo, h("div", { class: "grid2 login-grid" }, studentForm, teacherForm), err);
+  shell(hero, demo, h("div", { class: "grid2 login-grid" }, studentForm, teacherForm), err,
+    h("footer", { class: "site-foot" }, h("button", { class: "linkish small", onclick: () => showPrivacy() }, "Privacy"), h("span", { class: "muted small" }, " · "), h("button", { class: "linkish small", onclick: () => showHelp() }, "Help")));
   motion.heroReveal(hero);
 }
 
@@ -301,7 +307,25 @@ async function showClasses() {
     active.length ? h("div", { class: "class-grid" }, active.map(card)) : h("div", { class: "empty" }, h("p", {}, `No ${subj().name} classes yet. Type a name above and click Create class.`),
       h("button", { class: "btn small ghost", onclick: () => showHelp() }, "How to get started")),
     archived.length ? h("details", { class: "archived-list" }, h("summary", {}, `Graduated / archived classes (${archived.length})`),
-      h("div", { class: "class-grid" }, archived.map(card))) : null);
+      h("div", { class: "class-grid" }, archived.map(card))) : null,
+    active.length ? noticesCard(active) : null);
+}
+// Class notices: short messages students see at the top of "My work".
+function noticesCard(classes) {
+  const box = h("div", {}, h("p", { class: "muted small" }, "Loading notices…"));
+  const text = h("textarea", { rows: 2, maxlength: 600, placeholder: "e.g. Test on the mole concept this Friday. Bring a calculator." });
+  const picks = classes.map(c => h("label", { class: "check" }, h("input", { type: "checkbox", "data-c": c.id }), c.name));
+  const draw = async () => {
+    const list = (await api.listNotices().catch(() => [])).filter(n => !n.subject || n.subject === curSubject()).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    box.replaceChildren(...(list.length ? list.slice(0, 10).map(n => h("div", { class: "notice-row" }, h("div", { class: "grow" }, h("div", {}, n.text), h("div", { class: "muted small" }, `${n.createdAt ? fmtDate(n.createdAt) : ""} · ${(n.classIds || []).length ? n.classIds.map(id => classes.find(c => c.id === id)?.name || "a class").join(", ") : "all my classes"}`)),
+      h("button", { class: "btn tiny ghost", onclick: async (e) => busy(e.target, async () => { await api.deleteNotice(n.id); draw(); }) }, "Remove"))) : [h("p", { class: "muted small" }, "No notices yet.")]));
+  };
+  const post = h("button", { class: "btn", onclick: (e) => { const t = text.value.trim(); if (!t) return toast("Type the notice first", "bad");
+    const ids = picks.map(l => l.querySelector("input")).filter(i => i.checked).map(i => i.dataset.c);
+    busy(e.target, async () => { await api.saveNotice({ text: t, classIds: ids, subject: curSubject() }); text.value = ""; toast("Notice posted"); draw(); }); } }, "Post notice");
+  draw();
+  return h("section", { class: "card" }, h("h2", {}, "Notices to students"), h("p", { class: "muted small" }, "Students see these at the top of My work. Leave every class unticked to send it to all your classes."),
+    text, h("div", { class: "row wrap" }, picks, h("span", { class: "grow" }), post), box);
 }
 
 async function showClass(classId) {
@@ -779,6 +803,7 @@ async function showSubmissions(aid) {
             ...students.map(s => { const sub = byUid[s.uid]; return [s.name, s.className, sub?.status || "not started", sub?.score ?? "", sub?.total ?? "", sub?.status === "submitted" ? pct(sub.score, sub.total) : "",
               sub?.submittedAt && sub?.startedAt ? Math.round((sub.submittedAt - sub.startedAt) / 60000) : "", leaveEvents(sub)]; })]);
         } }, "Download CSV"),
+        h("button", { class: "btn ghost", onclick: async () => (await import("./reports.js")).questionAnalysis(a, key, subs) }, "Question analysis"),
         a.type === "test" ? h("button", { class: "btn ghost", onclick: async () => {
           await api.updateAssignment(aid, { resultsReleased: !a.resultsReleased }); toast(a.resultsReleased ? "Results hidden" : "Results released to students"); showSubmissions(aid);
         } }, a.resultsReleased ? "Hide results" : "Release results to students") : null)),
@@ -936,7 +961,9 @@ async function showGradebook(classId) {
   });
   shell(tabs("gradebook"),
     h("div", { class: "page-head" }, h("h1", {}, "Gradebook"),
-      h("div", { class: "row" }, sel, h("button", { class: "btn ghost", onclick: () => exportGradebookCsv(classId, cls) }, "Download CSV"))),
+      h("div", { class: "row" }, sel, h("button", { class: "btn ghost", onclick: () => exportGradebookCsv(classId, cls) }, "Download CSV"),
+        h("button", { class: "btn ghost", onclick: async () => (await import("./reports.js")).topicReport(api, { cls, assigns, students, map }) }, "Topic report"),
+        h("button", { class: "btn ghost", onclick: async (e) => busy(e.target, async () => (await import("./reports.js")).parentReports(api, { cls, assigns, students: students.filter(s => s.status !== "graduated"), map })) }, "Parent reports"))),
     h("p", { class: "muted small" }, "Click a score to open and mark that student's work. “…” = started but not submitted, “—” = not started. For paper tests, click a paper test's title to type in scores."),
     students.length && assigns.length ? h("div", { class: "card scroll-x" }, h("table", { class: "table gradebook" },
       h("thead", {}, h("tr", {}, h("th", { class: "sticky-col" }, "Student"),
@@ -950,7 +977,11 @@ async function showStudentHome() {
   shell(tabs("home"), h("p", { class: "muted" }, "Loading…"));
   const list = await api.listAssignments();
   const subs = {};
-  await Promise.all(list.map(async a => { subs[a.id] = await api.getMySubmission(a.id); }));
+  // One query for all of this student's work (instead of one read per assignment), plus class notices.
+  const [mine, notices] = await Promise.all([api.listMySubmissions ? api.listMySubmissions().catch(() => null) : null, api.listNotices ? api.listNotices().catch(() => []) : []]);
+  if (mine) for (const x of mine) subs[x.aid] = x;
+  else await Promise.all(list.map(async a => { subs[a.id] = await api.getMySubmission(a.id); }));
+  const recent = (notices || []).filter(n => !n.createdAt || Date.now() - n.createdAt < 30 * 86400000).sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)).slice(0, 5);
   const item = (a) => {
     const s = subs[a.id];
     let status, action = "Start";
@@ -974,6 +1005,7 @@ async function showStudentHome() {
   const done = list.filter(a => !todo.includes(a));
   shell(tabs("home"), h("section", { class: "hero small-hero" }, h("div", { class: "hero-avatar", id: "hero-avatar" }),
       h("div", {}, h("h1", {}, `Hi, ${user.name.split(" ")[0]}!`), h("p", { class: "lead" }, todo.length ? `You have ${todo.length} thing${todo.length === 1 ? "" : "s"} to do.` : "You're all caught up."))),
+    recent.length ? h("section", { class: "card notices" }, h("h2", {}, "Notices from your teacher"), recent.map(n => h("div", { class: "notice-row" }, h("div", {}, n.text), h("div", { class: "muted small" }, n.createdAt ? fmtDate(n.createdAt) : "")))) : null,
     h("h2", {}, "To do"), todo.length ? todo.map(item) : h("p", { class: "empty" }, "Nothing to do right now."),
     done.length ? [h("h2", {}, "Done"), done.map(item)] : null);
   const av = new Avatar(document.getElementById("hero-avatar"));
