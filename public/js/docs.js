@@ -53,6 +53,12 @@ const TEMPLATES = {
   letter: ["Letter to parents", "letter", (sj) => `<p>${new Date().toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}</p><p>Dear Parent / Guardian,</p><p>I am writing to let you know about … in ${esc(sj.name)}.</p><p>…</p><p>Thank you for your support.</p><p>Yours sincerely,</p><p>____________________<br>${esc(sj.name)} teacher</p>`],
 };
 
+/** Makes a new document from a template and returns its id. */
+export async function newFromTemplate(api, subject, tplKey) {
+  const [name, kind, fn] = TEMPLATES[tplKey] || TEMPLATES.blank;
+  return api.saveDoc({ title: tplKey === "blank" ? "Untitled document" : name, kind, html: fn(subjectOf(subject)), subject, published: false, classIds: [] });
+}
+
 /** Builds a full lesson plan from the syllabus content for a topic. */
 export async function lessonPlanHtml({ subject, topicId, className, minutes, date, teacher, lessons }) {
   const lib = await import("./library.js"); const { simsForTopic } = await import("./sims.js");

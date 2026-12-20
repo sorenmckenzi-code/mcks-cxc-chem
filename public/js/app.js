@@ -141,6 +141,7 @@ function tabs(active) {
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Study tools", () => showTools()),
     t("docs", "Handouts", () => showDocs()),
+    t("live", "Live quiz", () => showLive()),
     t("lab", "Virtual lab", () => showLab()));
   return h("nav", { class: "tabs" },
     t("classes", "Classes & students", showClasses),
@@ -179,7 +180,8 @@ async function feature(tab, file) {
   catch (e) { console.error(e); shell(tabs(tab), h("div", { class: "card" }, h("p", {}, "Couldn't load this page. Check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); return {}; }
 }
 const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid),
-  openDocs: () => showDocs(), openDoc: (id) => showDocs({ docId: id }), openDocPlan: () => showDocs({ newPlan: true }) });
+  openDocs: () => showDocs(), openDoc: (id) => showDocs({ docId: id }), openDocPlan: () => showDocs({ newPlan: true }),
+  openLive: () => showLive(), openSba: () => showSba() });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
 async function actAs(uid) {
   try { user = await api.actAs(uid); } catch (e) { return toast(e.message, "bad"); }
@@ -187,6 +189,8 @@ async function actAs(uid) {
 }
 function stopActing() { user = api.stopActing(); learnMod?.lessonsChanged(); showAdmin(); }
 async function showDocs(extra = {}) { const { mod, box } = await feature("docs", "./docs.js"); if (mod) await mod.render(box, { ...featureCtx(), ...extra }); }
+async function showSba() { const { mod, box } = await feature("tools", "./sba.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showLive() { const { mod, box } = await feature(user?.role === "teacher" ? "tools" : "live", "./livequiz.js"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
 async function showLibrary() { const { mod, box } = await feature("library", "./library.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
 async function showHelp() {

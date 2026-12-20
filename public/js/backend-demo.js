@@ -18,6 +18,8 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch (e) { /* ignore */ }
 }
 const uid = () => Math.random().toString(36).slice(2, 12);
+// Live quiz rooms are shared between browser tabs in demo mode, so they are re-read from storage each time.
+function freshRooms() { try { const d = JSON.parse(localStorage.getItem(KEY) || "null"); if (d && d.rooms) load().rooms = d.rooms; } catch (e) {} }
 const clone = o => (o === undefined ? undefined : JSON.parse(JSON.stringify(o)));
 const err = (msg) => { throw new Error(msg); };
 
@@ -95,6 +97,15 @@ export const api = {
   async actAs(uid) { const db = load(); const real = db.users[db.session]; if (!real?.admin) err("Only the site owner can do this."); const t = db.users[uid]; if (!t || t.role !== "teacher") err("That teacher isn't approved yet."); acting = uid; return { ...clone(t), uid, actingAs: true, admin: false, ownerName: real.name }; },
   stopActing() { acting = null; const db = load(); return clone(db.users[db.session]); },
   forgetCache() {},
+  async getSba(classId) { teacher(); return clone(load().sba?.[classId] || null); },
+  async saveSba(classId, data) { const t = teacher(), db = load(); db.sba = db.sba || {}; db.sba[classId] = { ...clone(data), classId, teacherUid: t.uid, updatedAt: Date.now() }; save(); },
+  // live quiz in demo mode: stored in this browser; other tabs see changes through the storage event
+  async createRoom(room) { const t = teacher(), db = load(); db.rooms = db.rooms || {}; const code = String(Math.floor(100000 + Math.random() * 900000)); db.rooms[code] = { ...clone(room), id: code, code, session: "demo" + code, teacherUid: t.uid, state: "lobby", qIndex: -1, createdAt: Date.now(), answers: {} }; save(); return code; },
+  async updateRoom(code, patch) { freshRooms(); const db = load(); if (patch.qStartedAt === "now") patch = { ...patch, qStartedAt: Date.now() }; Object.assign(db.rooms[code], clone(patch)); save(); window.dispatchEvent(new Event("demo-room")); },
+  async deleteRoom(code) { freshRooms(); const db = load(); delete db.rooms?.[code]; save(); window.dispatchEvent(new Event("demo-room")); },
+  watchRoom(code, cb) { const f = () => { freshRooms(); const r = load().rooms?.[code]; cb(r ? clone({ ...r, answers: undefined }) : null); }; const t = setInterval(f, 700); window.addEventListener("demo-room", f); f(); return () => { clearInterval(t); window.removeEventListener("demo-room", f); }; },
+  watchAnswers(code, cb) { const f = () => (freshRooms(), 0) || cb(Object.entries(load().rooms?.[code]?.answers || {}).map(([id, v]) => ({ id, ...v }))); const t = setInterval(f, 700); window.addEventListener("demo-room", f); f(); return () => { clearInterval(t); window.removeEventListener("demo-room", f); }; },
+  async sendLiveAnswer(code, qIndex, choice, session = "") { freshRooms(); const u = me(), db = load(); const r = db.rooms?.[code]; if (!r) err("That quiz has ended."); r.answers = r.answers || {}; r.answers[`${u.uid}_${qIndex}`] = { uid: u.uid, name: u.name, qIndex, choice, session, at: Date.now() }; save(); window.dispatchEvent(new Event("demo-room")); },
   async resetPassword() { /* demo mode: nothing to send */ },
   async listMySubmissions() { const u = me(); return clone(Object.values(load().submissions || {}).filter(x => x.uid === u.uid)); },
   async listNotices() { const u = me(), db = load(); const all = Object.values(db.notices || {}); return clone(u.role === "teacher" ? all.filter(n => n.teacherUid === u.uid) : all.filter(n => n.teacherUid === u.teacherUid && (!(n.classIds || []).length || n.classIds.includes(u.classId)))); },

@@ -107,6 +107,31 @@ service cloud.firestore {
       allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
     }
 
+    // ---------- live class quiz: the teacher runs a room; their own students read it and send answers ----------
+    match /rooms/{code} {
+      allow read, write: if isAdmin();
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.teacherUid == me().teacherUid));
+      allow get: if isTeacher() && resource == null; // checking that a new code is free
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update, delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+      match /answers/{aid} {
+        allow read, delete: if isTeacher() && get(/databases/$(database)/documents/rooms/$(code)).data.teacherUid == request.auth.uid;
+        allow create, update: if isStudent() && request.resource.data.uid == request.auth.uid
+          && aid == request.auth.uid + '_' + string(request.resource.data.qIndex)
+          && request.resource.data.keys().hasOnly(['uid', 'name', 'qIndex', 'choice', 'session', 'at'])
+          && get(/databases/$(database)/documents/rooms/$(code)).data.teacherUid == me().teacherUid;
+      }
+    }
+
+    // ---------- SBA marks: one record per class, only the class teacher (and the owner) ----------
+    match /sba/{cid} {
+      allow read, write: if isAdmin();
+      allow get: if isTeacher() && (resource == null || resource.data.teacherUid == request.auth.uid);
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && request.resource.data.teacherUid == request.auth.uid;
+    }
+
     // ---------- class notices: the teacher posts; their own students read ----------
     match /notices/{nid} {
       allow read, write: if isAdmin();

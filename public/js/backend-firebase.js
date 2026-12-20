@@ -7,7 +7,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where,
-  getDocs, serverTimestamp, runTransaction, writeBatch, increment,
+  getDocs, serverTimestamp, runTransaction, writeBatch, increment, onSnapshot,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
@@ -335,6 +335,36 @@ export const api = {
   }),
   deleteImage: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "images", id)); }),
 
+  // ---------- live class quiz (real-time: each change costs one read per person watching) ----------
+  createRoom: wrap(async (room) => {
+    const t = teacher();
+    for (let i = 0; i < 5; i++) {
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const ref = doc(db, "rooms", code);
+      const ex = await getDocC(ref).catch(() => "taken"); if (ex === "taken" || ex.exists()) continue; // someone else's room, or one in use
+      const session = Math.random().toString(36).slice(2, 10);
+      try { w(); await setDoc(ref, { ...room, code, session, teacherUid: t.uid, state: "lobby", qIndex: -1, createdAt: serverTimestamp() }); } catch (e) { continue; }
+      return code;
+    }
+    throw new Error("Couldn't make a room code. Try again.");
+  }),
+  updateRoom: wrap(async (code, patch) => { teacher(); if (patch.qStartedAt === "now") patch = { ...patch, qStartedAt: serverTimestamp() }; w(); await updateDoc(doc(db, "rooms", code), patch); }),
+  deleteRoom: wrap(async (code) => {
+    teacher();
+    const ans = await getDocsC(query(collection(db, "rooms", String(code), "answers"))).catch(() => null);
+    const batch = writeBatch(db); ans?.docs.forEach(d => batch.delete(d.ref)); batch.delete(doc(db, "rooms", code)); w((ans?.size || 0) + 1); await batch.commit();
+  }),
+  watchRoom(code, cb, onErr) { return onSnapshot(doc(db, "rooms", String(code)), (snap) => { usage.reads++; cb(snap.exists() ? { id: snap.id, ...snap.data() } : null); }, (e) => onErr && onErr(friendly(e))); },
+  watchAnswers(code, cb) { return onSnapshot(query(collection(db, "rooms", String(code), "answers")), (snap) => { usage.reads += Math.max(1, snap.docChanges().length); cb(snap.docs.map(d => ({ id: d.id, ...d.data() }))); }); },
+  sendLiveAnswer: wrap(async (code, qIndex, choice, session = "") => {
+    const u = me(); w();
+    await setDoc(doc(db, "rooms", String(code), "answers", `${u.uid}_${qIndex}`), { uid: u.uid, name: u.name || "", qIndex, choice, session, at: serverTimestamp() });
+  }),
+
+  // ---------- SBA marks (one record per class) ----------
+  getSba: wrap(async (classId) => { teacher(); return out(await getDocC(doc(db, "sba", classId))); }),
+  saveSba: wrap(async (classId, data) => { const t = teacher(); const { id, ...rest } = data; w(); await setDoc(doc(db, "sba", classId), { ...rest, classId, teacherUid: t.uid, updatedAt: serverTimestamp() }); }),
+
   // ---------- class notices ----------
   listNotices: wrap(async () => {
     const u = me();
@@ -418,10 +448,10 @@ export const api = {
 // Lists are kept for a short time, so moving between screens doesn't re-read the same documents.
 // Any change (save, delete, submit…) clears the kept copies, so nobody sees stale data after editing.
 const READS = ["listClasses", "listStudents", "listAssignments", "getAssignment", "getKey", "listSubmissions", "listSubmissionsForClass",
-  "getMyProgress", "listProgress", "getMySubmission", "listMySubmissions", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listNotices", "listTeachers", "listErrors", "getUsage"];
+  "getMyProgress", "listProgress", "getMySubmission", "listMySubmissions", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listNotices", "getSba", "listTeachers", "listErrors", "getUsage"];
 const KEEP_MS = 60_000;
 const kept = new Map();
-const NOT_CHANGES = new Set([...READS, "mode", "tutorAvailable", "onAuth", "logError", "resetPassword", "getImage", "speakAudio", "askTutor", "stopActing"]);
+const NOT_CHANGES = new Set([...READS, "mode", "tutorAvailable", "onAuth", "logError", "resetPassword", "watchRoom", "watchAnswers", "getImage", "speakAudio", "askTutor", "stopActing"]);
 for (const name of Object.keys(api)) {
   const fn = api[name]; if (typeof fn !== "function") continue;
   if (READS.includes(name)) {

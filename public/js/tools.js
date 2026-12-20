@@ -43,7 +43,10 @@ export async function render(root, ctx) {
   root.append(h("div", { class: "page-head" }, h("h1", {}, teacher ? "Teacher tools" : "Study tools"),
     h("p", { class: "muted" }, `${subjectOf(ctx.subject).name} · free tools that work for any topic`)),
     h("div", { class: "tool-grid" }, list.map(t => h("button", { class: "tool-card", onclick: () => open(t.id) },
-      h("div", { class: "tool-name" }, t.name), h("div", { class: "muted small" }, t.blurb)))));
+      h("div", { class: "tool-name" }, t.name), h("div", { class: "muted small" }, t.blurb))),
+      teacher && ctx.openLive ? h("button", { class: "tool-card", onclick: () => ctx.openLive() }, h("div", { class: "tool-name" }, "Live class quiz"), h("div", { class: "muted small" }, "Like Kahoot: questions on the projector, students answer on their phones, with a leaderboard.")) : null,
+      teacher && ctx.openSba ? h("button", { class: "tool-card", onclick: () => ctx.openSba() }, h("div", { class: "tool-name" }, "SBA helper"), h("div", { class: "muted small" }, "Practicals, skills and marks for each class; totals, scaling, a printable summary and CSV.")) : null,
+      teacher && ctx.openDocPlan ? h("button", { class: "tool-card", onclick: () => ctx.openDocPlan() }, h("div", { class: "tool-name" }, "Lesson plan generator"), h("div", { class: "muted small" }, "A full, editable lesson plan for any syllabus topic, in a minute.")) : null));
 
   function open(id, opts = {}) {
     root.replaceChildren(h("button", { class: "linkish", onclick: () => { root.replaceChildren(); render(root, { ...ctx, tool: null }); } }, "← All tools"));
