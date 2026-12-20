@@ -61,6 +61,10 @@ function imageEl(api, id, caption) {
 }
 const CALLOUT = { like: ["like", "Think of it like this"], ex: ["ex", "Worked example"], tip: ["tip", "Remember"] };
 
+let viewSubject = "chemistry";
+let simStops = [];
+/** Stop any running simulations from the last lesson shown. */
+export function stopLessonSims() { simStops.forEach(f => { try { f(); } catch (e) {} }); simStops = []; }
 function blockView(b, api, qState) {
   switch (b.type) {
     case "text": return h("section", { class: "card lesson-sec" }, b.title ? h("h2", {}, b.title) : null, h("div", { class: "rich" }, rich(b.body)));
@@ -71,7 +75,13 @@ function blockView(b, api, qState) {
     case "whiteboard": {
       if (!b.script?.scenes?.length) return null;
       const box = h("div", { class: "custom-block" }, h("p", { class: "muted small" }, "Loading whiteboard…"));
-      import("./whiteboard.js").then(m => m.createPlayer(box, b.script, { api })).catch(() => box.replaceChildren(h("p", { class: "muted small" }, "(Couldn't load the whiteboard.)")));
+      import("./whiteboard.js").then(m => m.createPlayer(box, b.script, { api, subject: b.script.subject || viewSubject })).catch(() => box.replaceChildren(h("p", { class: "muted small" }, "(Couldn't load the whiteboard.)")));
+      return box;
+    }
+    case "sim": {
+      if (!b.sim) return null;
+      const box = h("div", { class: "card demo-stage custom-block" }, h("p", { class: "muted small" }, "Loading simulation…"));
+      import("./sims.js").then(m => { simStops.push(m.renderSim(box, b.sim, { subject: viewSubject })); }).catch(() => box.replaceChildren(h("p", { class: "muted small" }, "(Couldn't load the simulation.)")));
       return box;
     }
     case "question": {
@@ -88,6 +98,7 @@ function blockView(b, api, qState) {
 
 /** Student / teacher view of one teacher-made lesson. */
 export function renderCustomLesson(root, l, ctx, topicTitle) {
+  stopLessonSims(); viewSubject = l.subject || ctx.subject || "chemistry";
   const qState = { total: 0 };
   root.append(h("div", { class: "lesson-page" },
     h("button", { class: "linkish", onclick: () => (l.topic && ctx.openLesson ? ctx.openLesson(l.topic) : ctx.openList()) }, l.topic ? `← Back to ${topicTitle || "the topic"}` : "← All lessons"),
@@ -144,7 +155,7 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
 
   const move = (i, d) => { const j = i + d; if (j < 0 || j >= L.blocks.length) return; [L.blocks[i], L.blocks[j]] = [L.blocks[j], L.blocks[i]]; touch(); drawBlocks(); };
   const remove = (i) => { if (!confirm("Remove this part of the lesson?")) return; const [b] = L.blocks.splice(i, 1); if (b.type === "image" && b.imageId) removedImages.push(b.imageId); touch(); drawBlocks(); };
-  const NAMES = { text: "Text", image: "Picture", video: "Video", link: "Link / file", callout: "Highlight box", question: "Quiz question", whiteboard: "Whiteboard animation" };
+  const NAMES = { text: "Text", image: "Picture", video: "Video", link: "Link / file", callout: "Highlight box", question: "Quiz question", whiteboard: "Whiteboard animation", sim: "Simulation" };
 
   function blockEditor(b, i) {
     const tools = h("div", { class: "block-tools" }, h("strong", {}, `${i + 1}. ${NAMES[b.type]}`),
@@ -185,10 +196,19 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
         ta.value = b.script ? m.scriptToText(b.script) : "# Title of the animation\n\nFirst thing Prof. Atom says.\nWords to write on the board\n- a bullet point\n= H₂ + O₂ → H₂O\n@ leaf";
         if (!b.script) b.script = m.parseTextScript(ta.value);
         ta.addEventListener("input", () => { const sc = m.parseTextScript(ta.value); if (sc) { b.script = sc; touch(); } });
-        const show = () => m.createPlayer(prev, b.script, { api: ctx.api });
+        const show = () => m.createPlayer(prev, b.script, { api: ctx.api, subject: L.subject || ctx.subject });
         prev.replaceChildren(h("button", { class: "btn small secondary", type: "button", onclick: show }, "Preview"));
       });
       body = h("div", {}, field("Script", ta, "One scene per paragraph. First line = what is said. Lines below are written on the board: start with - for a bullet, = for an equation, @ for a picture (e.g. @ heart). Or make one with AI in Teacher tools → Whiteboard animator."), prev);
+    }
+    if (b.type === "sim") {
+      const sel = h("select", { onchange: (e) => { b.sim = e.target.value; touch(); } }, h("option", { value: "" }, "Loading…"));
+      import("./sims.js").then(m => {
+        const subj = L.subject || ctx.subject || "chemistry";
+        const all = Object.entries(m.SIMS), mine = all.filter(([, x]) => x.subjects.includes(subj)), rest = all.filter(([, x]) => !x.subjects.includes(subj));
+        sel.replaceChildren(h("option", { value: "" }, "Choose a simulation…"), h("optgroup", { label: "For this subject" }, mine.map(([id, x]) => h("option", { value: id, selected: b.sim === id }, x.title))), h("optgroup", { label: "Other subjects" }, rest.map(([id, x]) => h("option", { value: id, selected: b.sim === id }, x.title))));
+      });
+      body = h("div", {}, field("Simulation", sel, "Students can change the settings and see what happens. Each simulation explains the science it uses."));
     }
     if (b.type === "question") {
       b.options = b.options && b.options.length ? b.options : ["", "", "", ""]; b.answer = b.answer ?? 0;
@@ -206,7 +226,7 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
   const save = async (andView) => {
     err.textContent = "";
     if (!L.title.trim()) { err.textContent = "Give the lesson a title first."; title.focus(); return; }
-    const clean = { ...L, title: L.title.trim(), blocks: L.blocks.filter(b => !(b.type === "text" && !b.title && !b.body) && !(b.type === "video" && !b.url) && !(b.type === "link" && !b.url) && !(b.type === "image" && !b.imageId) && !(b.type === "question" && !b.q) && !(b.type === "whiteboard" && !b.script?.scenes?.length)) };
+    const clean = { ...L, title: L.title.trim(), blocks: L.blocks.filter(b => !(b.type === "text" && !b.title && !b.body) && !(b.type === "video" && !b.url) && !(b.type === "link" && !b.url) && !(b.type === "image" && !b.imageId) && !(b.type === "question" && !b.q) && !(b.type === "whiteboard" && !b.script?.scenes?.length) && !(b.type === "sim" && !b.sim)) };
     if (JSON.stringify(clean).length > 900000) { err.textContent = "This lesson is too long to save in one piece. Split it into two lessons."; return; }
     status.textContent = "Saving…";
     try {

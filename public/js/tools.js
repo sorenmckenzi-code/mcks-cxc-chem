@@ -69,7 +69,7 @@ async function whiteboard(box, ctx, opts) {
   const stage = h("div", { class: "wb-stage" });
   const note = h("p", { class: "muted small" });
   let player = null, script = null;
-  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s, { api: ctx.api }); scriptBox.value = wb.scriptToText(s); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
+  const show = (s, how) => { script = s; player?.stop(); player = wb.createPlayer(stage, s, { api: ctx.api, subject: ctx.subject }); scriptBox.value = wb.scriptToText(s); actions.hidden = false; note.textContent = how || ""; stage.scrollIntoView({ behavior: "smooth", block: "start" }); };
   const actions = h("div", { class: "row", hidden: true },
     teacher ? h("button", { class: "btn secondary", type: "button", onclick: (e) => ctx.busy(e.target, async () => {
       const id = await ctx.api.saveMyLesson({ title: script.title, summary: "Whiteboard animation", topic: "", classIds: [], published: false, blocks: [{ type: "whiteboard", script }] });

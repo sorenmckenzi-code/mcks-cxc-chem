@@ -7,6 +7,7 @@
 // Script: { title, scenes: [{ say, draw: [{ t: "title"|"text"|"equation"|"list"|"icon"|"arrow"|"photo"|"diagram"|"demo", v }] }] }
 //   demo = an accurate built-in demonstration from wb-demos.js (moving particles, waves, circuits, ray diagrams, cells, graphs…)
 import { createVoice } from "./voice.js";
+import { hostNode } from "./cast.js";
 const NS = "http://www.w3.org/2000/svg";
 const W = 960, H = 540;
 const INK = ["#1f2a44", "#0b5d66", "#c8423b", "#2457c5", "#7a5c1e"];
@@ -254,16 +255,23 @@ export function createPlayer(container, script, opts = {}) {
     h("div", { class: "wb-controls" }, playBtn, h("button", { class: "btn small ghost", type: "button", onclick: () => start(0) }, "Restart"), recBtn, sceneLbl, h("span", { class: "grow" }), speedSel, voiceSel), credit);
   container.replaceChildren(wrapEl);
   let run = { alive: false, paused: false }, credits = new Set();
+  // The presenter: a cute animal host in the corner who talks along with the voice (script.host: "none" hides it).
+  let host = null;
+  if (opts.host !== false && script.host !== "none") { try { host = hostNode({ kind: script.host, subject: opts.subject || script.subject, x: W - 122, y: H - 122, size: 112 }); } catch (e) { host = null; } }
   const rate = () => Number(speedSel.value) || 1;
   speedSel.addEventListener("change", () => { voice.rate = rate(); });
 
   // Reads the scene aloud; with the voice off, waits about as long as reading the caption takes.
   const speak = async (text) => {
     if (!text) return;
-    if (voice.mode === "off") return sleep(Math.min(9000, (1200 + String(text).length * 55) / rate()), run);
-    const t0 = performance.now();
-    await voice.speak(text);
-    if (performance.now() - t0 < 400) await sleep(Math.min(9000, (800 + String(text).length * 50) / rate()), run); // voice failed quickly: give time to read
+    host?.react(text);
+    host?.talk(true);
+    try {
+      if (voice.mode === "off") return await sleep(Math.min(9000, (1200 + String(text).length * 55) / rate()), run);
+      const t0 = performance.now();
+      await voice.speak(text);
+      if (performance.now() - t0 < 400) { host?.talk(false); await sleep(Math.min(9000, (800 + String(text).length * 50) / rate()), run); } // voice failed quickly: give time to read
+    } finally { host?.talk(false); }
   };
 
   let pen = null;
@@ -287,6 +295,7 @@ export function createPlayer(container, script, opts = {}) {
     if (fontData) el("style", {}, svg).textContent = `@font-face{font-family:'WB Hand';src:url(${fontData}) format('woff2')}`;
     el("rect", { x: 0, y: 0, width: W, height: H, fill: "#fdfdfb" }, svg);
     el("rect", { x: 8, y: 8, width: W - 16, height: H - 16, fill: "none", stroke: "#e5e7eb", "stroke-width": 3, rx: 10 }, svg);
+    if (host) svg.append(host.node);
     if (pen) svg.append(pen);
   }
   // keep the pen on top of anything newly drawn
@@ -388,7 +397,7 @@ export function createPlayer(container, script, opts = {}) {
     voice.prefetch(script.scenes[from]?.say); voice.prefetch(script.scenes[from + 1]?.say);
     await Promise.all([loadFont(), loadIcons()]);
     for (let i = from; i < script.scenes.length; i++) { if (!mine.alive) return; await drawScene(script.scenes[i], i); }
-    if (mine.alive) { playBtn.textContent = "Play again"; mine.alive = false; caption.textContent = "The end. Press Play to watch again."; opts.onEnd && opts.onEnd(); mine.onDone && mine.onDone(); }
+    if (mine.alive) { host?.mood("cheer", 2500); playBtn.textContent = "Play again"; mine.alive = false; caption.textContent = "The end. Press Play to watch again."; opts.onEnd && opts.onEnd(); mine.onDone && mine.onDone(); }
   }
   playBtn.addEventListener("click", () => {
     if (!run.alive) return start(0);
@@ -439,7 +448,7 @@ export function createPlayer(container, script, opts = {}) {
 
   board(); loadFont().then(() => { if (!run.alive) { board(); textNode(W / 2, H / 2 - 10, script.title || "Whiteboard lesson", 58, INK[0], "middle"); textNode(W / 2, H / 2 + 50, "Press Play", 32, INK[1], "middle"); } });
   if (script.source) credit.textContent = "Text based on " + script.source.replace(/^https:\/\//, "").replace(/\/wiki\/.*/, "") + " (CC BY-SA).";
-  return { start, stop: () => { run.alive = false; voice.stop(); } };
+  return { start, stop: () => { run.alive = false; voice.stop(); host?.stop(); } };
 }
 
 // demonstration names that are sometimes written as diagrams (only demos can draw these)

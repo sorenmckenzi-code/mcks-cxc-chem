@@ -137,7 +137,7 @@ function tabs(active) {
     t("lessons", "Lessons", () => showLessons()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Study tools", () => showTools()),
-    subj().lab ? t("lab", "Virtual lab", () => showLab()) : null);
+    t("lab", "Virtual lab", () => showLab()));
   return h("nav", { class: "tabs" },
     t("classes", "Classes & students", showClasses),
     t("assignments", "Work & tests", showAssignments),
@@ -146,7 +146,7 @@ function tabs(active) {
     t("papers", "Past papers", () => showPapers()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Teacher tools", () => showTools()),
-    subj().lab ? t("lab", "Virtual lab", () => showLab()) : null,
+    t("lab", "Virtual lab", () => showLab()),
     user.admin ? t("admin", "Admin", () => showAdmin()) : null);
 }
 

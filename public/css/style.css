@@ -545,3 +545,49 @@ img, svg, video, iframe { max-width: 100%; }
 .row > label.grow { flex: 1 1 14rem; }
 .demo-list summary { cursor: pointer; color: var(--brand); font-weight: 700; } .demo-list ul { columns: 2 320px; font-size: .9rem; } .demo-list code { background: var(--bg); padding: 0 .3rem; border-radius: 3px; }
 .btn:disabled, .btn[disabled] { opacity: .5; cursor: not-allowed; } .quick-class .row input { flex: 1 1 14rem; }
+
+/* ---------- the cast: code-drawn animal hosts ---------- */
+.host { display: flex; align-items: flex-end; gap: .5rem; }
+.host-right { flex-direction: row-reverse; }
+.host-fig { flex: none; line-height: 0; transform-origin: 50% 90%; }
+.host-svg { display: block; overflow: visible; }
+.host-talking { animation: host-bob .5s ease-in-out infinite; }
+.host-pop { animation: host-pop .45s cubic-bezier(.3,1.6,.5,1); }
+@keyframes host-bob { 50% { transform: translateY(-3px) rotate(-1.5deg); } }
+@keyframes host-pop { 0% { transform: scale(.9); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+.host-bubble { position: relative; background: #fff; border: 2px solid var(--ink); border-radius: 14px; padding: .5rem .75rem; max-width: 34ch; font-size: .95rem; margin-bottom: 2.2rem; box-shadow: 3px 3px 0 var(--ink); }
+.host-bubble::after { content: ""; position: absolute; left: -9px; bottom: 12px; width: 14px; height: 14px; background: #fff; border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink); transform: rotate(45deg); }
+.host-right .host-bubble::after { left: auto; right: -9px; transform: rotate(-135deg); }
+.host-small .host-svg { width: 64px; height: 64px; }
+@media (prefers-reduced-motion: reduce) { .host-talking, .host-pop { animation: none; } }
+
+/* ---------- simulations (sims-*.js) ---------- */
+.sim-host { margin: .2rem 0 .8rem; min-height: 70px; }
+.sim-host .host-bubble { margin-bottom: 1.2rem; }
+.sim-row { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; margin: .6rem 0; }
+.sim-row > svg, .sim-row > .sim-svg { flex: 1 1 280px; max-width: 460px; }
+.sim-row > .sim-controls, .sim-row > div { flex: 1 1 260px; min-width: 0; }
+.sim-wide { margin: .6rem 0; } .sim-wide .sim-svg { width: 100%; max-width: 640px; }
+.sim-svg { display: block; width: 100%; height: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.sim-svg text { font-family: inherit; }
+.sim-lbl { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.sim-tick { font-size: 11px; fill: #475569; }
+.sim-axis { font-size: 12px; fill: var(--ink); }
+.sim-gtitle { font-size: 13px; font-weight: 700; fill: var(--ink); }
+.sim-controls { display: flex; flex-direction: column; gap: .15rem; }
+.sim-select, .sim-num { display: flex; flex-direction: column; gap: .2rem; margin: .4rem 0; }
+.sim-select span, .sim-num span { font-size: .9rem; }
+.sim-toggle { display: flex; align-items: center; gap: .4rem; margin: .3rem 0; cursor: pointer; }
+.sim-toggle input { width: auto; margin: 0; }
+.sim-readout > div { overflow-wrap: anywhere; }
+.sim-rule { border-left: 4px solid var(--margin, #c8423b); background: #fff; padding: .6rem .9rem; margin: 1rem 0 .2rem; border-radius: 0 8px 8px 0; }
+.sim-rule-title { font-weight: 700; margin-bottom: .2rem; }
+.sim-rule p { margin: .25rem 0; }
+.sim-table { width: 100%; } .sim-table input { width: 6.5rem; margin: 0; padding: .25rem .4rem; }
+.sim-table .sim-hl td { background: #fef3c7; font-weight: 700; }
+.sim-scroll { overflow-x: auto; }
+.sim-punnett { display: grid; grid-template-columns: repeat(3, minmax(4.5rem, 1fr)); gap: 4px; max-width: 360px; margin: .4rem 0; }
+.sim-pc { border: 2px solid var(--ink); border-radius: 6px; padding: .45rem; text-align: center; display: flex; flex-direction: column; background: #fff; }
+.sim-pc.head { background: var(--bg); font-weight: 700; border-style: dashed; justify-content: center; }
+.sim-links .demo-buttons { margin-top: .3rem; }
+@media (max-width: 760px) { .sim-row > svg, .sim-row > .sim-svg { max-width: 100%; } .sim-host .host-bubble { font-size: .88rem; } }

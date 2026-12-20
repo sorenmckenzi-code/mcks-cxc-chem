@@ -226,6 +226,7 @@ function renderTopicPage(root, t, ctx) {
         h("button", { class: "btn secondary", onclick: () => ask(`Make "${t.title}" (CSEC ${sj.name}) fun and easy to remember.`, "fun") }, "Make it fun"),
         h("button", { class: "btn secondary", onclick: () => ask(`Quiz me on "${t.title}" (CSEC ${sj.name}).`, "quiz") }, "Quiz me"))),
     extras,
+    simButtons(t.id, ctx),
     pastPaperBlock(t.id, ctx),
     h("div", { class: "lesson-nav" }, prev ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(prev.id) }, `← ${prev.title}`) : h("span"),
       next ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(next.id) }, `${next.title} →`) : h("span"))));
@@ -263,6 +264,7 @@ export function renderLesson(root, id, ctx) {
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Make "${s.h}" (${l.title}) fun and easy to remember.`, "fun") }, "Make it fun"),
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Quiz me on "${s.h}" (${l.title}).`, "quiz") }, "Quiz me")))),
     extras,
+    simButtons(l.id, ctx),
     pastPaperBlock(l.id, ctx),
     l.demos.length ? h("section", { class: "card" }, h("h2", {}, "Try it in the virtual lab"), h("div", { class: "demo-buttons" }, l.demos.map(d => DEMOS[d] ? h("button", { class: "btn secondary", onclick: () => ctx.openLab(d) }, DEMOS[d].title) : null))) : null,
     quizBlock(l, ctx, prog),
@@ -293,20 +295,40 @@ function quizBlock(l, ctx, prog) {
 
 // ------------------------------------------------------------------ virtual lab
 let labCleanup = null;
-export function renderLab(root, demoId, ctx) {
+export function renderLab(root, demoId, ctx = {}) {
   if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
+  const subject = ctx.subject || "chemistry";
   const stage = h("div", { class: "card demo-stage" });
-  const open = (id) => {
-    if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
-    const d = DEMOS[id]; stage.replaceChildren(h("h2", {}, d.title), h("p", { class: "muted" }, d.blurb));
-    const body = h("div"); stage.append(body); labCleanup = d.render(body) || null;
-    menu.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.id === id));
-    stage.scrollIntoView({ behavior: "smooth", block: "start" });
-  };
-  const menu = h("div", { class: "lab-menu" }, Object.entries(DEMOS).map(([id, d]) => h("button", { class: "lab-item", "data-id": id, onclick: () => open(id) }, h("strong", {}, d.title), h("span", { class: "muted small" }, d.blurb))));
-  root.append(h("div", { class: "page-head" }, h("h1", {}, "Virtual lab"), h("p", { class: "muted" }, "Hands-on simulations. Change things and see what happens — nothing can break!")), menu, stage);
-  open(demoId && DEMOS[demoId] ? demoId : "particles");
-  return () => { if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; } };
+  const menu = h("div", { class: "lab-menu" }, h("p", { class: "muted small" }, "Loading simulations…"));
+  root.append(h("div", { class: "page-head" }, h("h1", {}, "Virtual lab"), h("p", { class: "muted" }, "Hands-on simulations. Change things and see what happens. Nothing can break!")), menu, stage);
+  let alive = true;
+  import("./sims.js").then(({ SIMS, simsFor, renderSim }) => {
+    if (!alive) return;
+    const items = [...(subject === "chemistry" ? Object.entries(DEMOS).map(([id, d]) => ({ id, title: d.title, blurb: d.blurb, kind: "demo" })) : []), ...simsFor(subject).map(x => ({ id: x.id, title: x.title, blurb: x.blurb, kind: "sim" }))];
+    const open = (id, scroll = true) => {
+      if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
+      const it = items.find(x => x.id === id) || items[0]; if (!it) return;
+      if (it.kind === "demo") { const d = DEMOS[it.id]; stage.replaceChildren(h("h2", {}, d.title), h("p", { class: "muted" }, d.blurb)); const body = h("div"); stage.append(body); labCleanup = d.render(body) || null; }
+      else labCleanup = renderSim(stage, it.id, { subject });
+      menu.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.id === it.id));
+      if (scroll) stage.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    menu.replaceChildren(...items.map(it => h("button", { class: "lab-item", "data-id": it.id, onclick: () => open(it.id) }, h("strong", {}, it.title), h("span", { class: "muted small" }, it.blurb))));
+    const wanted = items.some(x => x.id === demoId);
+    if (items.length) open(wanted ? demoId : items[0].id, wanted);
+  }).catch(() => { menu.replaceChildren(h("p", { class: "muted" }, "The simulations couldn't load. Check your connection and try again.")); });
+  return () => { alive = false; if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; } };
+}
+
+/** Buttons that open the simulations for one topic (used on lesson and topic pages). */
+export function simButtons(topicId, ctx) {
+  const box = h("section", { class: "card sim-links", hidden: true });
+  import("./sims.js").then(({ simsForTopic }) => {
+    const list = simsForTopic(topicId); if (!list.length) return;
+    box.append(h("h2", {}, list.length > 1 ? "Try the simulations" : "Try the simulation"), h("div", { class: "demo-buttons" }, list.map(x => h("button", { class: "btn secondary", onclick: () => ctx.openLab(x.id) }, x.title))));
+    box.hidden = false;
+  }).catch(() => {});
+  return box;
 }
 
 // ------------------------------------------------------------------ the virtual teacher
