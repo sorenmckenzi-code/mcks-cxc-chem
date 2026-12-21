@@ -23,8 +23,9 @@ async function loadTopics(subject) {
       return { t, chem: { lesson: l, qs }, s: l?.summary || l?.hook || "", q: qs.map(q => [q.text, q.options, q.answer, q.why || "", q.wrongWhy, q.tip]), hw: [] };
     });
   }
-  const mod = await LOADERS[subject]?.(); const data = mod?.default || {};
-  return topics.map(t => ({ t, ...(data[t.id] || { s: "", n: [], k: [], q: [], hw: [] }) }));
+  const [mod, xa, xb] = await Promise.all([LOADERS[subject]?.(), import("./lib-extra-a.js"), import("./lib-extra-b.js")]); const data = mod?.default || {};
+  const extra = { ...xa.default, ...xb.default };
+  return topics.map(t => { const d = data[t.id] || { s: "", n: [], k: [], q: [], hw: [] }; return { t, ...d, q: [...(d.q || []), ...(extra[t.id] || [])] }; });
 }
 
 /** One topic's content: { t, s, n: [[heading, text]], k, tip, q, hw, chem? } (chemistry built from its lessons + bank). */
@@ -92,14 +93,20 @@ export async function libraryItems(subject) {
   }
   const all = data.flatMap(d => (d.q || []).map(q => [q, d.t]));
   if (all.length) {
-    // Paper 1 style: up to 60 questions spread across every topic.
-    const per = Math.max(1, Math.floor(60 / data.length)); const pick = data.flatMap(d => (d.q || []).slice(0, per + 1).map(q => [q, d.t])).slice(0, 60);
-    items.push({ id: `${subject}:exam:p1`, kind: "exam", topic: null, title: "Practice Paper 1 (multiple choice)", blurb: `${pick.length} questions across the whole syllabus. Paper 1 style, ${Math.round(pick.length * 1.25)} minutes.`, hash: hash(pick.map(p => p[0])),
-      make(ctx) { return assignment(ctx, "Practice Paper 1", "test", pick.map(([q, t]) => mcqItem(ctx.newId, q, t)), Math.round(pick.length * 1.25), subject); } });
-    const st = data.filter(d => (d.hw || []).length);
-    if (st.length) { const step = Math.max(1, Math.floor(st.length / 8)); const chosen = st.filter((_, i) => i % step === 0).slice(0, 8).map(d => [d.hw.slice().sort((a, b) => b[1] - a[1])[0], d.t]);
-      items.push({ id: `${subject}:exam:p2`, kind: "exam", topic: null, title: "Practice Paper 2 (structured questions)", blurb: `${chosen.length} structured questions (${chosen.reduce((a, c) => a + c[0][1], 0)} marks) with mark schemes, from different topics. You mark these.`, hash: hash(chosen.map(c => c[0])),
-        make(ctx) { return assignment(ctx, "Practice Paper 2", "test", chosen.map(([x, t]) => hwItem(ctx.newId, x, t)), 0, subject); } }); }
+    // Two Paper 1 practice sets with no shared questions: Set A takes every other question of each topic, Set B the rest.
+    const spread = (pick) => { const per = data.map(d => (d.q || []).filter((_, i) => pick(i)).map(q => [q, d.t])); const out = []; for (let r = 0; out.length < 60 && per.some(l => l.length > r); r++) for (const l of per) if (l[r] && out.length < 60) out.push(l[r]); return out; };
+    for (const [id, label, pick] of [["p1a", "A", (i) => i % 2 === 0], ["p1b", "B", (i) => i % 2 === 1]]) {
+      const set = spread(pick); if (set.length < 10) continue;
+      items.push({ id: `${subject}:exam:${id}`, kind: "exam", topic: null, title: `Practice Paper 1, Set ${label} (multiple choice)`, blurb: `${set.length} original CSEC-style questions across the whole syllabus. Paper 1 style, ${Math.round(set.length * 1.25)} minutes. Set A and Set B share no questions.`, hash: hash(set.map(p => p[0])),
+        make(ctx) { return assignment(ctx, `Practice Paper 1, Set ${label}`, "test", set.map(([q, t]) => mcqItem(ctx.newId, q, t)), Math.round(set.length * 1.25), subject); } });
+    }
+    const st2 = data.filter(d => (d.hw || []).length);
+    for (const [id, label, off] of [["p2a", "A", 0], ["p2b", "B", 1]]) {
+      const chosen = st2.filter((_, i) => i % 2 === off).slice(0, 8).map(d => [d.hw.slice().sort((a, b) => b[1] - a[1])[off ? 1 : 0] || d.hw[0], d.t]);
+      if (chosen.length < 3) continue;
+      items.push({ id: `${subject}:exam:${id}`, kind: "exam", topic: null, title: `Practice Paper 2, Set ${label} (structured)`, blurb: `${chosen.length} structured questions (${chosen.reduce((a, c) => a + c[0][1], 0)} marks) with full mark schemes, from different topics. You mark these.`, hash: hash(chosen.map(c => c[0])),
+        make(ctx) { return assignment(ctx, `Practice Paper 2, Set ${label}`, "test", chosen.map(([x, t]) => hwItem(ctx.newId, x, t)), 0, subject); } });
+    }
   }
   return items;
 }

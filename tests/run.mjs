@@ -58,5 +58,14 @@ for (const [sid, file] of [["biology", "lib-biology.js"], ["physics", "lib-physi
   for (const k of Object.keys(data)) if (!topics.some(t => t.id === k)) bad.push(k + " is not a topic");
   ok(!bad.length, `library content complete: ${sid}${bad.length ? " → " + bad.slice(0, 5).join("; ") : ""}`);
 }
+// extra practice questions: every key is a real topic, every question well-formed
+{
+  const all = { ...(await imp("lib-extra-a.js")).default, ...(await imp("lib-extra-b.js")).default };
+  const ids = new Set(subjMod.SUBJECTS.flatMap(x => x.topics.map(t => t.id))); const bad = [];
+  for (const [k, list] of Object.entries(all)) { if (!ids.has(k)) bad.push(k + " not a topic"); for (const [q, o, a, why] of list) if (!q || o.length !== 4 || new Set(o).size !== 4 || !(a >= 0 && a < 4) || !why) bad.push(k + ": " + String(q).slice(0, 30)); }
+  const nonChem = subjMod.SUBJECTS.filter(x => x.id !== "chemistry").flatMap(x => x.topics.map(t => t.id));
+  for (const id of nonChem) if (!(all[id]?.length >= 2)) bad.push(id + " has no extra questions");
+  ok(!bad.length, `extra practice questions complete (${Object.values(all).flat().length})${bad.length ? " → " + bad.slice(0, 5).join("; ") : ""}`);
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nAll checks passed");
 process.exit(fails ? 1 : 0);

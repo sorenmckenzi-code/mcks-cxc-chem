@@ -225,8 +225,10 @@ function renderTopicPage(root, t, ctx) {
         h("button", { class: "btn secondary", onclick: () => ask(`Give me a worked example or exam-style question on "${t.title}" (CSEC ${sj.name}).`, "example") }, "Worked example"),
         h("button", { class: "btn secondary", onclick: () => ask(`Make "${t.title}" (CSEC ${sj.name}) fun and easy to remember.`, "fun") }, "Make it fun"),
         h("button", { class: "btn secondary", onclick: () => ask(`Quiz me on "${t.title}" (CSEC ${sj.name}).`, "quiz") }, "Quiz me"))),
+    topicNotes(t.subject, t.id),
     extras,
     simButtons(t.id, ctx),
+    examPractice(t.subject, t.id),
     pastPaperBlock(t.id, ctx),
     h("div", { class: "lesson-nav" }, prev ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(prev.id) }, `← ${prev.title}`) : h("span"),
       next ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(next.id) }, `${next.title} →`) : h("span"))));
@@ -265,6 +267,7 @@ export function renderLesson(root, id, ctx) {
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Quiz me on "${s.h}" (${l.title}).`, "quiz") }, "Quiz me")))),
     extras,
     simButtons(l.id, ctx),
+    examPractice("chemistry", l.id),
     pastPaperBlock(l.id, ctx),
     l.demos.length ? h("section", { class: "card" }, h("h2", {}, "Try it in the virtual lab"), h("div", { class: "demo-buttons" }, l.demos.map(d => DEMOS[d] ? h("button", { class: "btn secondary", onclick: () => ctx.openLab(d) }, DEMOS[d].title) : null))) : null,
     quizBlock(l, ctx, prog),
@@ -318,6 +321,41 @@ export function renderLab(root, demoId, ctx = {}) {
     if (items.length) open(wanted ? demoId : items[0].id, wanted);
   }).catch(() => { menu.replaceChildren(h("p", { class: "muted" }, "The simulations couldn't load. Check your connection and try again.")); });
   return () => { alive = false; if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; } };
+}
+
+/** Built-in notes for a topic from the ready-made library (non-chemistry subjects). */
+function topicNotes(subject, topicId) {
+  const box = h("div");
+  import("./library.js").then(async lib => {
+    const d = await lib.topicData(subject, topicId); if (!d || !(d.n || []).length) return;
+    box.append(h("section", { class: "card lesson-sec" }, h("h2", {}, "In short"), h("p", { class: "lead" }, d.s)),
+      ...d.n.map(([hd, tx]) => h("section", { class: "card lesson-sec" }, h("h2", {}, hd), h("p", {}, tx))),
+      d.k?.length ? h("section", { class: "card lesson-sec" }, h("h2", {}, "Key words"), h("dl", { class: "keywords" }, d.k.map(([w, m]) => [h("dt", {}, w), h("dd", {}, m)]))) : null,
+      d.tip ? h("div", { class: "callout tip" }, h("div", { class: "callout-title" }, "Exam tip"), d.tip) : null);
+  }).catch(() => {});
+  return box;
+}
+/** Exam-style practice: CSEC-style questions on this topic with instant feedback. */
+function examPractice(subject, topicId) {
+  const box = h("section", { class: "card exam-practice", hidden: true });
+  import("./library.js").then(async lib => {
+    const d = await lib.topicData(subject, topicId); const qs = (d?.q || []).slice(0, 8); if (!qs.length) return;
+    let right = 0, done = 0; const score = h("p", { class: "strong", "aria-live": "polite" });
+    box.append(h("h2", {}, "Exam-style practice"), h("p", { class: "muted small" }, "Questions like the ones CSEC asks on this topic. Pick an answer to see if you're right and why."),
+      ...qs.map(([q, opts, ans, why], qi) => {
+        const order = opts.map((_, i) => i).sort(() => Math.random() - 0.5);
+        const fb = h("div", { class: "quiz-fb" });
+        const btns = order.map((oi, pos) => h("button", { class: "quiz-opt", onclick: () => {
+          btns.forEach((b, j) => { b.disabled = true; if (order[j] === ans) b.classList.add("right"); });
+          if (oi !== ans) btns[pos].classList.add("wrong"); else right++;
+          done++; fb.className = "quiz-fb " + (oi === ans ? "good" : "bad"); fb.replaceChildren(oi === ans ? "✓ Correct. " : `✗ The answer is ${"ABCD"[order.indexOf(ans)]}. `, why || "");
+          if (done === qs.length) score.textContent = `You got ${right} out of ${qs.length}.`;
+        } }, h("span", { class: "opt-letter" }, "ABCD"[pos]), opts[oi]));
+        return h("div", { class: "quiz-q" }, h("div", { class: "strong" }, `${qi + 1}. ${q}`), h("div", { class: "quiz-opts" }, btns), fb);
+      }), score);
+    box.hidden = false;
+  }).catch(() => {});
+  return box;
 }
 
 /** Buttons that open the simulations for one topic (used on lesson and topic pages). */

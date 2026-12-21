@@ -703,3 +703,5 @@ img, svg, video, iframe { max-width: 100%; }
 .live-code-in { font-size: 2rem; text-align: center; letter-spacing: .2em; }
 @media (max-width: 600px) { .live-opts { grid-template-columns: 1fr; } }
 .sba-grid input.over { border-color: #b91c1c; } .sba-skills dt { font-weight: 700; margin-top: .5rem; } .sba-skills dd { margin: 0 0 .2rem; }
+.keywords dt { font-weight: 700; margin-top: .45rem; } .keywords dd { margin: 0; }
+.exam-practice .quiz-q { margin: .8rem 0; }

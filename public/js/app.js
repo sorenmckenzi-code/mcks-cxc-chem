@@ -181,7 +181,7 @@ async function feature(tab, file) {
 }
 const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid),
   openDocs: () => showDocs(), openDoc: (id) => showDocs({ docId: id }), openDocPlan: () => showDocs({ newPlan: true }),
-  openLive: () => showLive(), openSba: () => showSba() });
+  openLive: () => showLive(), openSba: () => showSba(), openLibrary: () => showLibrary() });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
 async function actAs(uid) {
   try { user = await api.actAs(uid); } catch (e) { return toast(e.message, "bad"); }
