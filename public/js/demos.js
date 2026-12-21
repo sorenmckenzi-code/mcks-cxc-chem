@@ -288,7 +288,7 @@ function displayed(fam, n) {
     if (i === 0) b += L(x - 11, y, x - 30, y) + T(x - 40, y, "H", "#0d5c63");
     if (i === last && fam !== "acid") { if (fam === "alcohol") b += L(x + 11, y, x + 32, y) + T(x + 44, y, "O", "#d64545") + L(x + 55, y, x + 72, y) + T(x + 84, y, "H", "#0d5c63"); else b += L(x + 11, y, x + 30, y) + T(x + 40, y, "H", "#0d5c63"); }
   }
-  return `<svg viewBox="0 0 ${W + 40} ${H}" class="dia-svg">${b}</svg>`;
+  return `<svg viewBox="0 0 ${W + 40} ${H}" width="${W + 40}" height="${H}" class="dia-svg">${b}</svg>`;
 }
 DEMOS.organic = { title: "Organic molecule builder", blurb: "Build alkanes, alkenes, alcohols and acids — see names, formulae and tests.",
   render(box) {

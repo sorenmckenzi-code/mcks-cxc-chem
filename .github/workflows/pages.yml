@@ -22,7 +22,7 @@ jobs:
       - name: Stamp version so browsers load the newest files
         run: |
           V=${GITHUB_SHA::8}
-          sed -i -E "s#css/style.css#css/style.css?v=$V#; s#\"(js/[a-z-]+\.js)\"#\"\1?v=$V\"#g" public/index.html
+          sed -i -E "s#css/style.css#css/style.css?v=$V#; s#\"(js/[a-z-]+\.js)\"#\"\1?v=$V\"#g" public/index.html public/builder.html
           sed -i -E "s#(from \"\./[a-z-]+\.js)\"#\1?v=$V\"#g; s#(import\(\"\./[a-z-]+\.js)\"#\1?v=$V\"#g" public/js/*.js
           sed -i "s#img/banner-photo.jpg#img/banner-photo.jpg?v=$V#" public/css/style.css
       - name: List the files Offline mode saves

@@ -68,7 +68,10 @@ export async function iconWordFor(sentence) {
   return null;
 }
 const photoCache = new Map();
-async function findPhoto(q) {
+// A slow phone connection must never leave the board waiting: give up on a web photo after 6 seconds.
+const inTime = (p, ms, fallback = null) => Promise.race([p, new Promise(res => setTimeout(() => res(fallback), ms))]);
+async function findPhoto(q) { return inTime(findPhotoSlow(q), 6000, null); }
+async function findPhotoSlow(q) {
   const key = String(q || "").trim().toLowerCase();
   if (!key || document.documentElement.classList.contains("lite")) return null; // low-data mode: no web photos
   if (!photoCache.has(key)) photoCache.set(key, (async () => {
@@ -241,7 +244,7 @@ async function drawOn(node, ms, run, fill = true) {
 }
 
 export function createPlayer(container, script, opts = {}) {
-  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "wb-svg", role: "img", "aria-label": script.title || "Whiteboard animation", xmlns: NS });
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, width: W, height: H, class: "wb-svg", role: "img", "aria-label": script.title || "Whiteboard animation", xmlns: NS });
   const caption = h("div", { class: "wb-caption", "aria-live": "polite" });
   const playBtn = h("button", { class: "btn small", type: "button" }, "Play");
   const voice = createVoice(opts.api);

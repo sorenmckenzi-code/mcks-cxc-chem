@@ -63,7 +63,10 @@ export function createVoice(api) {
   function play(url) {
     return new Promise((res) => {
       audio.src = url; audio.playbackRate = onRate;
-      const fin = () => { audio.onended = audio.onerror = null; res(); };
+      // If the sound stalls (weak connection, phone interruption), move on instead of waiting for ever.
+      let lastT = -1, still = 0;
+      const dog = setInterval(() => { if (paused) { still = 0; return; } if (audio.currentTime === lastT) still++; else { still = 0; lastT = audio.currentTime; } if (still >= 8) fin(); }, 1000);
+      const fin = () => { clearInterval(dog); audio.onended = audio.onerror = null; res(); };
       audio.onended = fin; audio.onerror = fin;
       audio.play().catch(fin);
     });

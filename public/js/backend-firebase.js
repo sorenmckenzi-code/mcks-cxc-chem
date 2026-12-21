@@ -467,8 +467,8 @@ export const api = {
   async speakAudio(text, opts = {}) {
     if (!TUTOR_URL) throw new Error("Voice not connected.");
     const token = await auth.currentUser.getIdToken();
-    const res = await fetch(TUTOR_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
-      body: JSON.stringify({ mode: "tts", text, speaker: opts.speaker, engine: opts.engine }) });
+    const res = await timedFetch(TUTOR_URL, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
+      body: JSON.stringify({ mode: "tts", text, speaker: opts.speaker, engine: opts.engine }) }, 15000);
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.audio) throw new Error(data.error || "The voice is busy.");
     return data;
@@ -476,11 +476,11 @@ export const api = {
   async askTutor(payload) {
     if (!TUTOR_URL) throw new Error("Tutor not connected.");
     const token = await auth.currentUser.getIdToken();
-    const res = await fetch(TUTOR_URL, {
+    const res = await timedFetch(TUTOR_URL, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + token },
       body: JSON.stringify(payload),
-    });
+    }, 60000);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || "The tutor is busy. Try again in a minute.");
     return data.text;
@@ -490,6 +490,15 @@ export const api = {
 // ------------------------------------------------------------------ read savings
 // Lists are kept for a short time, so moving between screens doesn't re-read the same documents.
 // Any change (save, delete, submit…) clears the kept copies, so nobody sees stale data after editing.
+// A request that hangs on a weak connection gives up, so the page can fall back (device voice, local explanation).
+async function timedFetch(url, opts, ms) {
+  const ctl = typeof AbortController === "function" ? new AbortController() : null;
+  const t = ctl ? setTimeout(() => ctl.abort(), ms) : null;
+  try { return await fetch(url, ctl ? { ...opts, signal: ctl.signal } : opts); }
+  catch (e) { throw new Error(e?.name === "AbortError" ? "The connection is too slow right now. Please try again." : (e?.message || "Network problem")); }
+  finally { if (t) clearTimeout(t); }
+}
+const copyOf = (v) => (typeof structuredClone === "function" ? structuredClone(v) : (v === undefined ? v : JSON.parse(JSON.stringify(v))));
 const READS = ["listClasses", "listStudents", "listAssignments", "getAssignment", "getKey", "listSubmissions", "listSubmissionsForClass",
   "getMyProgress", "listProgress", "getMySubmission", "listMySubmissions", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listNotices", "getSba", "getStudy", "listStudy", "getAttendance", "listEvents", "listShared", "getParentView", "listParentViews", "listTeachers", "listErrors", "getUsage"];
 const KEEP_MS = 60_000;
@@ -501,9 +510,9 @@ for (const name of Object.keys(api)) {
     api[name] = async (...args) => {
       const k = (current?.uid || "") + "|" + name + "|" + JSON.stringify(args);
       const hit = kept.get(k);
-      if (hit && Date.now() - hit.t < KEEP_MS) return structuredClone(hit.v);
+      if (hit && Date.now() - hit.t < KEEP_MS) return copyOf(hit.v);
       const v = await fn(...args);
-      kept.set(k, { t: Date.now(), v: structuredClone(v) });
+      kept.set(k, { t: Date.now(), v: copyOf(v) });
       return v;
     };
   } else if (!NOT_CHANGES.has(name)) {

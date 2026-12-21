@@ -300,7 +300,7 @@ function showLogin() {
       h("img", { src: subjectImage(sj.id), alt: "", loading: "eager", decoding: "async" }),
       h("figcaption", { title: sj.blurb }, sj.name)))));
   shell(hero, demo, h("div", { class: "grid2 login-grid" }, studentForm, teacherForm), err,
-    h("footer", { class: "site-foot" }, h("button", { class: "linkish small", onclick: () => showPrivacy() }, "Privacy"), h("span", { class: "muted small" }, " · "), h("button", { class: "linkish small", onclick: () => showHelp() }, "Help")));
+    h("footer", { class: "site-foot" }, h("a", { class: "linkish small", href: "builder.html" }, "Make your own free site like this"), h("span", { class: "muted small" }, " · "), h("button", { class: "linkish small", onclick: () => showPrivacy() }, "Privacy"), h("span", { class: "muted small" }, " · "), h("button", { class: "linkish small", onclick: () => showHelp() }, "Help")));
   motion.heroReveal(hero);
 }
 
@@ -1358,6 +1358,8 @@ async function start() {
   window.addEventListener("unhandledrejection", (e) => report(String(e.reason?.message || e.reason), e.reason?.stack));
 
   (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => motion.start());
+  // Escape closes the top pop-up window (print, preview, reports, settings…)
+  document.addEventListener("keydown", (e) => { if (e.key !== "Escape") return; const m = [...document.querySelectorAll(".modal-back")].pop(); if (m) { e.preventDefault(); m.remove(); } });
   // A parent's private page: read-only, no sign-in
   const parentCode = new URLSearchParams(location.search).get("parent");
   if (parentCode) { import("./parents.js").then(m => m.renderParent(root, api, parentCode)).catch(() => { root.textContent = "Couldn't load this page. Check your internet connection."; }); return; }

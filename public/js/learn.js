@@ -311,7 +311,17 @@ export function renderLab(root, demoId, ctx = {}) {
     const open = (id, scroll = true) => {
       if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
       const it = items.find(x => x.id === id) || items[0]; if (!it) return;
-      if (it.kind === "demo") { const d = DEMOS[it.id]; stage.replaceChildren(h("h2", {}, d.title), h("p", { class: "muted" }, d.blurb)); const body = h("div"); stage.append(body); labCleanup = d.render(body) || null; }
+      if (it.kind === "demo") {
+        const d = DEMOS[it.id];
+        const startDemo = () => {
+          if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; }
+          const body = h("div");
+          stage.replaceChildren(h("div", { class: "sim-head" }, h("h2", {}, d.title), h("button", { class: "btn tiny ghost sim-restart", type: "button", title: "Reset this simulation", onclick: startDemo }, "↺ Start again")), h("p", { class: "muted" }, d.blurb), body);
+          try { labCleanup = d.render(body) || null; }
+          catch (e) { console.error(e); body.replaceChildren(h("p", { class: "muted" }, "Sorry, this simulation hit a problem. Press “Start again”, or try another one.")); }
+        };
+        startDemo();
+      }
       else labCleanup = renderSim(stage, it.id, { subject });
       menu.querySelectorAll("button").forEach(b => b.classList.toggle("active", b.dataset.id === it.id));
       if (scroll) stage.scrollIntoView({ behavior: "smooth", block: "start" });

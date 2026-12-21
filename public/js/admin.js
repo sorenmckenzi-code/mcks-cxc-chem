@@ -12,7 +12,7 @@ function h(tag, attrs = {}, ...kids) {
   return el;
 }
 const when = (ms) => (ms ? new Date(ms).toLocaleString(undefined, { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }) : "");
-const subjNames = (list) => (list || []).map(x => SUBJECT[x]?.name).filter(Boolean).join(", ") || "—";
+const subjNames = (list) => ((list || []).length ? list : ["chemistry"]).map(x => SUBJECT[x]?.name).filter(Boolean).join(", ") || "Chemistry"; // no list yet = Chemistry, as everywhere else
 
 // Database use today against the free daily limits (50,000 reads, 20,000 writes; resets at midnight Pacific = 2 or 3 AM Jamaica).
 function usageCard(days) {

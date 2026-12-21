@@ -18,7 +18,7 @@ export function s(tag, attrs = {}, parent) {
   if (parent) parent.append(e);
   return e;
 }
-export function svg(w, hgt, label = "") { const e = s("svg", { viewBox: `0 0 ${w} ${hgt}`, class: "sim-svg", role: "img", "aria-label": label }); return e; }
+export function svg(w, hgt, label = "") { const e = s("svg", { viewBox: `0 0 ${w} ${hgt}`, width: w, height: hgt, class: "sim-svg", role: "img", "aria-label": label }); return e; }
 export const INK = "#14213d", BLUE = "#1d4ed8", RED = "#c8423b", GREEN = "#2f7d32", ORANGE = "#d97706", GREY = "#94a3b8", TEAL = "#0b5d66", PURPLE = "#6d28d9";
 export const fmt = (x, d = 3) => { if (!isFinite(x)) return "—"; const r = +(+x).toPrecision(d); return Math.abs(r) >= 1e5 ? r.toExponential(2) : String(r); };
 export const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
