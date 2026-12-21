@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://sorenmckenzi-code.github.io/mcks-cxc-chem/sitemap.xml
