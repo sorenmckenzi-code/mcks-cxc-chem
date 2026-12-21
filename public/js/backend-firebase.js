@@ -6,13 +6,16 @@ import {
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where,
+  getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where,
   getDocs, serverTimestamp, runTransaction, writeBatch, increment, onSnapshot,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
-const db = getFirestore(app);
+// Keeps a copy of data already seen on this device, so pages still open with no internet (Offline mode).
+let db;
+try { db = initializeFirestore(app, { localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }) }); }
+catch (e) { db = getFirestore(app); }
 // A second, invisible sign-in used only to create student accounts,
 // so the teacher stays signed in while adding students.
 const helperApp = initializeApp(firebaseConfig, "student-maker");
@@ -365,6 +368,46 @@ export const api = {
   getSba: wrap(async (classId) => { teacher(); return out(await getDocC(doc(db, "sba", classId))); }),
   saveSba: wrap(async (classId, data) => { const t = teacher(); const { id, ...rest } = data; w(); await setDoc(doc(db, "sba", classId), { ...rest, classId, teacherUid: t.uid, updatedAt: serverTimestamp() }); }),
 
+  // ---------- a student's revision planner, mock exams and streak (one record per student) ----------
+  getStudy: wrap(async () => { const u = me(); return out(await getDocC(doc(db, "study", u.uid))); }),
+  saveStudy: wrap(async (data) => { const u = me(); const { id, ...rest } = data; w(); await setDoc(doc(db, "study", u.uid), { ...rest, uid: u.uid, teacherUid: u.teacherUid || "", updatedAt: serverTimestamp() }); }),
+  listStudy: wrap(async () => { const t = teacher(); return all(query(collection(db, "study"), where("teacherUid", "==", t.uid))); }),
+
+  // ---------- attendance (one record per class per month) ----------
+  getAttendance: wrap(async (classId, month) => { teacher(); return out(await getDocC(doc(db, "attendance", `${classId}_${month}`))); }),
+  saveAttendance: wrap(async (classId, month, days) => { const t = teacher(); w(); await setDoc(doc(db, "attendance", `${classId}_${month}`), { classId, month, days, teacherUid: t.uid, updatedAt: serverTimestamp() }); }),
+
+  // ---------- calendar events (tests, homework, SBA deadlines, the CXC exam) ----------
+  listEvents: wrap(async () => {
+    const u = me();
+    if (u.role === "teacher") return all(query(collection(db, "events"), where("teacherUid", "==", u.uid)));
+    if (!u.teacherUid) return [];
+    const list = await all(query(collection(db, "events"), where("teacherUid", "==", u.teacherUid)));
+    return list.filter(e => !(e.classIds || []).length || e.classIds.includes(u.classId));
+  }),
+  saveEvent: wrap(async (e) => {
+    const t = teacher(); const ref = e.id ? doc(db, "events", e.id) : doc(collection(db, "events"));
+    const data = { title: String(e.title || "").slice(0, 160), date: e.date, kind: e.kind || "other", notes: String(e.notes || "").slice(0, 600), classIds: e.classIds || [], subject: e.subject || "", teacherUid: t.uid, updatedAt: serverTimestamp() };
+    w(); await setDoc(ref, data); return ref.id;
+  }),
+  deleteEvent: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "events", id)); }),
+
+  // ---------- teachers' shared bank (lessons and quizzes shared with every approved teacher) ----------
+  listShared: wrap(async (subject) => { teacher(); return all(query(collection(db, "shared"), where("subject", "==", subject))); }),
+  shareItem: wrap(async (item) => {
+    const t = teacher(); const ref = doc(collection(db, "shared"));
+    const data = { ...item, ownerUid: t.uid, ownerName: t.name || "A teacher", createdAt: serverTimestamp() };
+    if (JSON.stringify(data).length > 900000) throw new Error("This is too big to share. Remove some pictures first.");
+    w(); await setDoc(ref, data); return ref.id;
+  }),
+  deleteShared: wrap(async (id) => { teacher(); w(); await deleteDoc(doc(db, "shared", id)); }),
+
+  // ---------- parent pages (read-only, opened with an unguessable code; no sign-in) ----------
+  getParentView: wrap(async (code) => out(await getDocC(doc(db, "parentViews", String(code))))),
+  listParentViews: wrap(async () => { const t = teacher(); return all(query(collection(db, "parentViews"), where("teacherUid", "==", t.uid))); }),
+  saveParentView: wrap(async (code, data) => { const t = teacher(); w(); await setDoc(doc(db, "parentViews", String(code)), { ...data, teacherUid: t.uid, updatedAt: serverTimestamp() }); }),
+  deleteParentView: wrap(async (code) => { teacher(); w(); await deleteDoc(doc(db, "parentViews", String(code))); }),
+
   // ---------- class notices ----------
   listNotices: wrap(async () => {
     const u = me();
@@ -448,7 +491,7 @@ export const api = {
 // Lists are kept for a short time, so moving between screens doesn't re-read the same documents.
 // Any change (save, delete, submit…) clears the kept copies, so nobody sees stale data after editing.
 const READS = ["listClasses", "listStudents", "listAssignments", "getAssignment", "getKey", "listSubmissions", "listSubmissionsForClass",
-  "getMyProgress", "listProgress", "getMySubmission", "listMySubmissions", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listNotices", "getSba", "listTeachers", "listErrors", "getUsage"];
+  "getMyProgress", "listProgress", "getMySubmission", "listMySubmissions", "listMyLessons", "getMyLesson", "listPapers", "listDocs", "getDoc", "listNotices", "getSba", "getStudy", "listStudy", "getAttendance", "listEvents", "listShared", "getParentView", "listParentViews", "listTeachers", "listErrors", "getUsage"];
 const KEEP_MS = 60_000;
 const kept = new Map();
 const NOT_CHANGES = new Set([...READS, "mode", "tutorAvailable", "onAuth", "logError", "resetPassword", "watchRoom", "watchAnswers", "getImage", "speakAudio", "askTutor", "stopActing"]);

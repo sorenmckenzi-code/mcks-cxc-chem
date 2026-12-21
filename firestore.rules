@@ -132,6 +132,51 @@ service cloud.firestore {
       allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && request.resource.data.teacherUid == request.auth.uid;
     }
 
+    // ---------- a student's own revision planner, mock exam results and streak; their teacher can read it ----------
+    match /study/{uid} {
+      allow read, write: if isAdmin();
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow create, update: if isStudent() && request.auth.uid == uid
+        && request.resource.data.uid == uid && request.resource.data.teacherUid == me().teacherUid;
+      allow read: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- attendance: one record per class per month, teacher only ----------
+    match /attendance/{rid} {
+      allow read, write: if isAdmin();
+      allow get: if isTeacher() && (resource == null || resource.data.teacherUid == request.auth.uid);
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && request.resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- calendar: the teacher adds dates; their own students read ----------
+    match /events/{eid} {
+      allow read, write: if isAdmin();
+      allow read: if signedIn() && (resource.data.teacherUid == request.auth.uid
+        || (isStudent() && resource.data.teacherUid == me().teacherUid));
+      allow create: if isTeacher() && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
+    // ---------- teachers' shared bank: any approved teacher reads; only the sharer changes or removes ----------
+    match /shared/{sid} {
+      allow read, delete: if isAdmin();
+      allow read: if isTeacher();
+      allow create: if isTeacher() && request.resource.data.ownerUid == request.auth.uid;
+      allow update, delete: if isTeacher() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // ---------- parent pages: read-only, opened by an unguessable code, never listed by outsiders ----------
+    match /parentViews/{code} {
+      allow get: if true;
+      allow read, write: if isAdmin();
+      allow list: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+      allow create: if isTeacher() && code.size() >= 12 && request.resource.data.teacherUid == request.auth.uid;
+      allow update: if isTeacher() && resource.data.teacherUid == request.auth.uid && request.resource.data.teacherUid == request.auth.uid;
+      allow delete: if isTeacher() && resource.data.teacherUid == request.auth.uid;
+    }
+
     // ---------- class notices: the teacher posts; their own students read ----------
     match /notices/{nid} {
       allow read, write: if isAdmin();

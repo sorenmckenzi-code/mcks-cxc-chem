@@ -1,7 +1,7 @@
 // Motion: smooth scrolling (Lenis) and a few purposeful animations (GSAP).
 // Animation only answers something a person did — getting an answer right, fixing a mistake —
 // plus one reveal on the front page. Everything is skipped when the device asks for reduced motion.
-const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches || document.documentElement.classList.contains("reduce-motion");
 let gsap = null, lenis = null, ready = null;
 
 function load(src) {

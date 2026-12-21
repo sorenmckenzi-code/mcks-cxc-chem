@@ -23,7 +23,7 @@ ok(BANK.every(q => q.options.length === 4 && q.wrongWhy[q.answer] === null && q.
 ok(pickQuestions(["C01", "C02"], 8).length === 8, "quiz picker gives the asked number");
 const s = shuffleOptions(BANK[0]); ok(s.options[s.answer] === BANK[0].options[BANK[0].answer], "shuffling keeps the right answer");
 const { SUBJECTS, TOPIC_INDEX } = await imp("subjects.js");
-ok(SUBJECTS.length === 7 && SUBJECTS.every(x => x.topics?.length >= 10), "7 subjects, each with topics");
+ok(SUBJECTS.length === 12 && SUBJECTS.every(x => x.topics?.length >= 10) && new Set(SUBJECTS.flatMap(x => x.topics.map(t => t.id))).size === SUBJECTS.reduce((n, x) => n + x.topics.length, 0), "12 subjects, each with topics, all topic ids unique");
 ok(Object.keys(TOPIC_INDEX).length === SUBJECTS.reduce((t, x) => t + x.topics.length, 0), "topic ids are unique across subjects");
 const { parsePaperText, parseAnswerKey } = await imp("papers.js");
 const qs = parsePaperText("1. Which is a compound?\n(A) Oxygen (B) Brass\n(C) Salt (D) Air\n2. Mass of 2 mol CO2 is\nA. 44 g\nB. 88 g\nC. 22 g\nD. 12 g", "mcq");
@@ -45,7 +45,8 @@ ok(Object.keys(dm.DEMO_LIST).length >= 20 && dm.DEMO_HELP.includes("lens:convex"
 ok(wb.demosFor("the water cycle")[0].startsWith("cycle:") && wb.demosFor("Ohm's law and circuits").length > 0, "topics get matching demonstrations");
 // ready-made library: every topic has complete, well-formed content
 const subjMod = await imp("subjects.js");
-for (const [sid, file] of [["biology", "lib-biology.js"], ["physics", "lib-physics.js"], ["agriculture", "lib-agriculture.js"], ["hsb", "lib-hsb.js"], ["integrated-science", "lib-integrated.js"], ["environmental-science", "lib-environmental.js"]]) {
+for (const [sid, file] of [["biology", "lib-biology.js"], ["physics", "lib-physics.js"], ["agriculture", "lib-agriculture.js"], ["hsb", "lib-hsb.js"], ["integrated-science", "lib-integrated.js"], ["environmental-science", "lib-environmental.js"],
+  ["mathematics", "lib-mathematics.js"], ["english-a", "lib-english-a.js"], ["information-technology", "lib-information-technology.js"], ["geography", "lib-geography.js"], ["principles-of-business", "lib-principles-of-business.js"]]) {
   const data = (await imp(file)).default, topics = subjMod.topicsFor(sid);
   const bad = [];
   for (const t of topics) {
@@ -63,8 +64,13 @@ for (const [sid, file] of [["biology", "lib-biology.js"], ["physics", "lib-physi
   const all = { ...(await imp("lib-extra-a.js")).default, ...(await imp("lib-extra-b.js")).default };
   const ids = new Set(subjMod.SUBJECTS.flatMap(x => x.topics.map(t => t.id))); const bad = [];
   for (const [k, list] of Object.entries(all)) { if (!ids.has(k)) bad.push(k + " not a topic"); for (const [q, o, a, why] of list) if (!q || o.length !== 4 || new Set(o).size !== 4 || !(a >= 0 && a < 4) || !why) bad.push(k + ": " + String(q).slice(0, 30)); }
-  const nonChem = subjMod.SUBJECTS.filter(x => x.id !== "chemistry").flatMap(x => x.topics.map(t => t.id));
-  for (const id of nonChem) if (!(all[id]?.length >= 2)) bad.push(id + " has no extra questions");
+  // every non-chemistry topic needs at least 6 multiple-choice questions in all (its own plus the extra files)
+  const libFile = { biology: "lib-biology.js", physics: "lib-physics.js", agriculture: "lib-agriculture.js", hsb: "lib-hsb.js", "integrated-science": "lib-integrated.js", "environmental-science": "lib-environmental.js",
+    mathematics: "lib-mathematics.js", "english-a": "lib-english-a.js", "information-technology": "lib-information-technology.js", geography: "lib-geography.js", "principles-of-business": "lib-principles-of-business.js" };
+  for (const sj of subjMod.SUBJECTS.filter(x => x.id !== "chemistry")) {
+    const own = (await imp(libFile[sj.id])).default;
+    for (const t of sj.topics) if (((own[t.id]?.q || []).length + (all[t.id] || []).length) < 6) bad.push(t.id + " has fewer than 6 questions");
+  }
   ok(!bad.length, `extra practice questions complete (${Object.values(all).flat().length})${bad.length ? " → " + bad.slice(0, 5).join("; ") : ""}`);
 }
 console.log(fails ? `\n${fails} check(s) failed` : "\nAll checks passed");

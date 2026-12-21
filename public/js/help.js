@@ -157,6 +157,34 @@ const TEACHER = [
     "Type marks in the grid. The summary adds them up and can scale them to the CXC total.",
     "Print the summary or download it as a spreadsheet (CSV).",
   ], []],
+  ["Calendar and reminders", "Tests, homework, SBA deadlines, holidays and the CXC exam date in one place.", [
+    "Open the Calendar tab and press Add a date. Choose the type, the date and which classes see it.",
+    "Add your class's CXC exam with the type “CXC exam”. Every student's countdown and revision plan then uses that date.",
+    "Work with a due date appears on the calendar by itself.",
+    "Press WhatsApp next to a date to tell a class group, or “Add to my phone calendar” to put every date on your phone with reminders.",
+  ], []],
+  ["Attendance register", "", [
+    "Open Teacher tools → Attendance register (or the Attendance button on a class page).",
+    "Choose the class and the day, press “Mark everyone else present”, then tap A, L or E for anyone absent, late or excused.",
+    "It saves by itself. The monthly summary shows each student's attendance; print it or download it as a spreadsheet.",
+  ], ["Late counts as present in the percentage. Below 80% is shown in red."]],
+  ["Parent pages", "A private, read-only page for each student's parent or guardian.", [
+    "Open Teacher tools → Parent pages and choose the class.",
+    "Press “Make or update all parent pages”.",
+    "Send each family its own link with Copy link or WhatsApp. Parents need no password.",
+    "Press Update after marking so the page shows the newest marks. “Switch off” stops a link working at once.",
+  ], ["Each link shows only that student's marks, missing work, attendance and predicted grade. Give it only to that family."]],
+  ["Share with other teachers", "", [
+    "In Work & tests press “Share with teachers” next to a quiz or test, or press it in the lesson editor after saving a lesson.",
+    "Other teachers of the subject find it under Teacher tools → Shared by teachers, preview it and add their own copy.",
+  ], ["Only the lesson or quiz is shared, never your classes, students or marks. You can stop sharing at any time."]],
+  ["Send work and notices on WhatsApp", "", [
+    "Press WhatsApp next to published work, or “Send on WhatsApp” under a notice, and choose your class group.",
+  ], []],
+  ["Back up your work", "", [
+    "Open Teacher tools → Back up my work and press Download my backup.",
+    "You get a complete backup file and a spreadsheet of every mark. Keep them somewhere private, such as your own Google Drive.",
+  ], ["The backup includes students' pass keys. Back up at the end of each term."]],
   ["Approve new teachers (site owner only)", "", [
     "Open the Admin tab.",
     "Under Teachers waiting for approval, click Approve or Reject.",
@@ -197,6 +225,16 @@ const STUDENT = [
     "Whiteboard animator: type any topic to watch a short animated lesson.",
     "Research: look things up on Wikipedia and find pictures.",
   ], []],
+  ["My progress: plan, predicted grade and mock exams", "", [
+    "Open My progress. The countdown shows the days to your CXC exam.",
+    "Today's revision lists topics to study. Press Study it, read and practise, then say how it went (Hard, OK or Easy). Hard topics come back sooner.",
+    "Do a mock exam (full or half Paper 1). It's timed and marked straight away, with explanations.",
+    "Your predicted grade comes from your marks and mock exams. Earn badges and keep your streak going by working every day.",
+  ], ["The predicted grade is only an estimate. CXC sets its own grade boundaries each year."]],
+  ["Calendar and reminders", "", [
+    "Open Calendar to see tests, homework and deadlines from your teacher.",
+    "Press “Add to my phone calendar” to put every date on your phone with a reminder the evening before, or “Remind me on this device”.",
+  ], []],
   ["Join a live quiz", "", [
     "When your teacher shows a room code, open Live quiz and type it.",
     "Tap your answer quickly. Faster correct answers score more.",
@@ -206,6 +244,12 @@ const STUDENT = [
   ], []],
 ];
 const BOTH = [
+  ["Settings: bigger text, easier reading, low data and offline", "", [
+    "Press Settings at the top of any page.",
+    "Choose a larger text size, the easier-to-read font, high contrast or less motion.",
+    "Turn on Low-data mode to skip decorative pictures and downloaded voices.",
+    "Press “Save the site for offline use” once on Wi-Fi. Lessons, notes, simulations and your work list then open with no internet.",
+  ], ["Settings are kept on that device only."]],
   ["Forgot your password? (teachers)", "", [
     "On the sign-in page type your email, press Forgot password? and check your inbox for a reset link.",
   ], ["Students use a pass key instead. Ask your teacher if you've lost it."]],

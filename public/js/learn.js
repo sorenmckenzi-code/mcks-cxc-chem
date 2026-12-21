@@ -319,6 +319,7 @@ export function renderLab(root, demoId, ctx = {}) {
     menu.replaceChildren(...items.map(it => h("button", { class: "lab-item", "data-id": it.id, onclick: () => open(it.id) }, h("strong", {}, it.title), h("span", { class: "muted small" }, it.blurb))));
     const wanted = items.some(x => x.id === demoId);
     if (items.length) open(wanted ? demoId : items[0].id, wanted);
+    else menu.replaceChildren(h("p", { class: "empty" }, "No simulations for this subject yet."));
   }).catch(() => { menu.replaceChildren(h("p", { class: "muted" }, "The simulations couldn't load. Check your connection and try again.")); });
   return () => { alive = false; if (labCleanup) { try { labCleanup(); } catch (e) {} labCleanup = null; } };
 }

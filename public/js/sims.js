@@ -3,10 +3,14 @@
 import { PHYS } from "./sims-phys.js";
 import { LIFE } from "./sims-life.js";
 import { LAND } from "./sims-land.js";
+import { MORE } from "./sims-more.js";
 import { createHost } from "./cast.js";
 import { h } from "./sims-kit.js";
 
-export const SIMS = { ...PHYS, ...LIFE, ...LAND };
+export const SIMS = { ...PHYS, ...LIFE, ...LAND, ...MORE };
+// a few existing sims also suit the newer subjects
+for (const [id, subj, topics] of [["energycost", "mathematics", ["MTH02"]], ["footprint", "geography", ["GEO15"]], ["fishing", "geography", ["GEO14"]], ["grossmargin", "principles-of-business", ["POB08"]]])
+  if (SIMS[id] && !SIMS[id].subjects.includes(subj)) { SIMS[id].subjects.push(subj); SIMS[id].topics.push(...topics); }
 export const simsFor = (subject) => Object.entries(SIMS).filter(([, s]) => s.subjects.includes(subject || "chemistry")).map(([id, s]) => ({ id, ...s }));
 export const simsForTopic = (topicId) => Object.entries(SIMS).filter(([, s]) => s.topics.includes(topicId)).map(([id, s]) => ({ id, ...s }));
 

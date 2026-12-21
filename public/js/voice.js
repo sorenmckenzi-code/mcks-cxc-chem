@@ -24,7 +24,7 @@ export function createVoice(api) {
   const audio = new Audio(); audio.preload = "auto"; audio.crossOrigin = "anonymous";
   let mode = (() => { try { return localStorage.getItem("mcks-voice") || "natural-f"; } catch (e) { return "natural-f"; } })();
   let current = null, stopped = false, paused = false, onRate = 1, downUntil = 0, onNote = null;
-  const natural = () => mode.startsWith("natural") && api?.tutorAvailable && api.speakAudio && Date.now() > downUntil;
+  const natural = () => mode.startsWith("natural") && !document.documentElement.classList.contains("lite") && api?.tutorAvailable && api.speakAudio && Date.now() > downUntil;
   const speaker = () => (mode === "natural-m" ? "orion" : "asteria");
 
   async function getUrl(text) {

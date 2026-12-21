@@ -7,6 +7,8 @@ import { subjectOf, topicsFor, TOPIC_INDEX } from "./subjects.js";
 const LOADERS = {
   biology: () => import("./lib-biology.js"), physics: () => import("./lib-physics.js"), agriculture: () => import("./lib-agriculture.js"),
   hsb: () => import("./lib-hsb.js"), "integrated-science": () => import("./lib-integrated.js"), "environmental-science": () => import("./lib-environmental.js"),
+  mathematics: () => import("./lib-mathematics.js"), "english-a": () => import("./lib-english-a.js"), "information-technology": () => import("./lib-information-technology.js"),
+  geography: () => import("./lib-geography.js"), "principles-of-business": () => import("./lib-principles-of-business.js"),
 };
 const KIND = { lesson: "Lesson", animation: "Explainer animation", quiz: "Topic quiz", homework: "Homework", test: "Test", exam: "Practice exam", sim: "Simulation" };
 const hash = (o) => { const s = JSON.stringify(o); let a = 5381; for (let i = 0; i < s.length; i++) a = ((a << 5) + a + s.charCodeAt(i)) | 0; return (a >>> 0).toString(36); };
@@ -255,4 +257,11 @@ export async function render(root, ctx) {
     h("div", { class: "card lib-bar" }, h("div", { class: "demo-buttons" }, updateBtn, filter, search), summary), stage, pptBox, listBox);
   stage.append(h("p", { class: "muted" }, "Press Preview on any item to see it here, or Update subject to see everything that's new."));
   draw();
+}
+
+/** Every multiple-choice question for a subject, tagged with its topic (used by the timed mock exam). */
+export async function questionPool(subject) {
+  const data = await loadTopics(subject);
+  return data.flatMap(d => (d.q || []).filter(q => Array.isArray(q[1]) && q[1].length === 4 && q[2] >= 0 && q[2] < 4)
+    .map(([text, options, answer, why]) => ({ topic: d.t.id, topicTitle: d.t.title, text, options, answer, why: why || "" })));
 }

@@ -25,6 +25,20 @@ jobs:
           sed -i -E "s#css/style.css#css/style.css?v=$V#; s#\"(js/[a-z-]+\.js)\"#\"\1?v=$V\"#g" public/index.html
           sed -i -E "s#(from \"\./[a-z-]+\.js)\"#\1?v=$V\"#g; s#(import\(\"\./[a-z-]+\.js)\"#\1?v=$V\"#g" public/js/*.js
           sed -i "s#img/banner-photo.jpg#img/banner-photo.jpg?v=$V#" public/css/style.css
+      - name: List the files Offline mode saves
+        run: |
+          V=${GITHUB_SHA::8}
+          cd public && python3 - "$V" <<'PY'
+          import json, os, sys
+          v = sys.argv[1]
+          big = {"pdf.min.mjs", "pdf.worker.min.mjs", "pptxgen.bundle.js", "jszip.min.js"}
+          files = ["./", "index.html", f"css/style.css?v={v}", "manifest.webmanifest", f"img/banner-photo.jpg?v={v}"]
+          files += ["js/app.js?v=" + v] + [f"js/{f}?v={v}" for f in sorted(os.listdir("js")) if f.endswith(".js") and f != "app.js"]
+          files += [f"vendor/{f}" for f in sorted(os.listdir("vendor")) if f.endswith((".js", ".woff2", ".json")) and f not in big]
+          files += [f"img/{f}" for f in sorted(os.listdir("img")) if f.endswith((".jpg", ".png", ".svg")) and f != "banner-photo.jpg"]
+          json.dump(files, open("offline-files.json", "w"))
+          print(len(files), "files")
+          PY
       - uses: actions/upload-pages-artifact@v3
         with:
           path: public

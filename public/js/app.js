@@ -5,6 +5,8 @@ import { Avatar, localTutor } from "./avatar.js";
 import * as motion from "./motion.js";
 import { draftKeeper, readDraft, clearDraft } from "./autosave.js";
 import { SUBJECTS, SUBJECT, subjectOf, subjectImage, topicsFor, TOPIC_INDEX } from "./subjects.js";
+import { applySettings, openSettings } from "./settings.js";
+applySettings();
 
 let api;
 const root = document.getElementById("app");
@@ -112,7 +114,7 @@ function shell(...content) {
     h("div", { class: "brand" },
       logoMark(),
       h("div", {}, h("div", { class: "brand-title" }, SITE.title), h("div", { class: "brand-sub" }, SITE.school))),
-    !user ? h("div", { class: "who" }, h("button", { class: "btn small ghost", onclick: () => showHelp() }, "Help")) : null,
+    !user ? h("div", { class: "who" }, h("button", { class: "btn small ghost", onclick: () => openSettings({ toast }) }, "Settings"), h("button", { class: "btn small ghost", onclick: () => showHelp() }, "Help")) : null,
     user ? h("div", { class: "who" },
       user.role === "teacher" ? h("select", { class: "subject-switch", "aria-label": "Subject", onchange: (e) => {
         if (e.target.value === "+") return showProfile();
@@ -120,6 +122,7 @@ function shell(...content) {
       } }, mySubjects().map(id => h("option", { value: id, selected: id === curSubject() }, SUBJECT[id].name)), h("option", { value: "+" }, "+ Add / change subjects…"))
         : (user.role === "student" ? h("span", { class: "chip subj-chip", style: `background:${subj().color}` }, subj().name) : null),
       h("span", { class: "who-name" }, user.name + (user.role === "teacher" ? " · Teacher" : "")),
+      h("button", { class: "btn small ghost", onclick: () => openSettings({ toast }) }, "Settings"),
       h("button", { class: "btn small ghost", onclick: () => showHelp() }, "Help"),
       h("button", { class: "btn small ghost", onclick: () => api.signOut() }, "Sign out")) : null);
   document.documentElement.style.setProperty("--subject", user ? subj().color : "#0d5c63");
@@ -137,9 +140,11 @@ function tabs(active) {
   const t = (id, label, go) => h("button", { class: "tab" + (active === id ? " active" : ""), onclick: go }, label);
   if (user?.role !== "teacher") return h("nav", { class: "tabs" },
     t("home", "My work", showStudentHome),
+    t("progress", "My progress", () => showProgress()),
     t("lessons", "Lessons", () => showLessons()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
     t("tools", "Study tools", () => showTools()),
+    t("calendar", "Calendar", () => showCalendar()),
     t("docs", "Handouts", () => showDocs()),
     t("live", "Live quiz", () => showLive()),
     t("lab", "Virtual lab", () => showLab()));
@@ -149,6 +154,7 @@ function tabs(active) {
     t("gradebook", "Gradebook", () => showGradebook()),
     t("lessons", "Lessons", () => showLessons()),
     t("library", "Ready-made", () => showLibrary()),
+    t("calendar", "Calendar", () => showCalendar()),
     t("docs", "Documents", () => showDocs()),
     t("papers", "Past papers", () => showPapers()),
     t("teacher", "Ask " + SITE.tutorName, () => showTeacher()),
@@ -158,7 +164,7 @@ function tabs(active) {
 }
 
 // ------------------------------------------------------------------ lessons, virtual teacher, lab
-const learnCtx = () => ({ api, user, subject: curSubject(), openPapers: () => showPapers(), openTool: (t) => showTools(t), openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
+const learnCtx = () => ({ api, user, toast, subject: curSubject(), openPapers: () => showPapers(), openTool: (t) => showTools(t), openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
   openCustom: (id) => showCustom(id), editLesson: (id, topic) => showLessonEditor(id, topic), lessonsChanged: () => learnMod?.lessonsChanged() });
 let learnMod = null;
 async function learn(tab) {
@@ -181,7 +187,8 @@ async function feature(tab, file) {
 }
 const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid),
   openDocs: () => showDocs(), openDoc: (id) => showDocs({ docId: id }), openDocPlan: () => showDocs({ newPlan: true }),
-  openLive: () => showLive(), openSba: () => showSba(), openLibrary: () => showLibrary() });
+  openLive: () => showLive(), openSba: () => showSba(), openLibrary: () => showLibrary(),
+  openCalendar: () => showCalendar(), openAttendance: (cid) => showAttendance(cid), openParents: () => showParents(), openShared: () => showShared(), openBackup: () => showBackup() });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
 async function actAs(uid) {
   try { user = await api.actAs(uid); } catch (e) { return toast(e.message, "bad"); }
@@ -191,6 +198,12 @@ function stopActing() { user = api.stopActing(); learnMod?.lessonsChanged(); sho
 async function showDocs(extra = {}) { const { mod, box } = await feature("docs", "./docs.js"); if (mod) await mod.render(box, { ...featureCtx(), ...extra }); }
 async function showSba() { const { mod, box } = await feature("tools", "./sba.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showLive() { const { mod, box } = await feature(user?.role === "teacher" ? "tools" : "live", "./livequiz.js"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
+async function showCalendar() { const { mod, box } = await feature("calendar", "./calendar.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showAttendance(classId) { const { mod, box } = await feature("tools", "./attendance.js"); if (mod) await mod.render(box, { ...featureCtx(), classId }); }
+async function showParents() { const { mod, box } = await feature("tools", "./parents.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showShared() { const { mod, box } = await feature("library", "./shared.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showBackup() { const { mod, box } = await feature("tools", "./backup.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showProgress() { const { mod, box } = await feature("progress", "./progress.js"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
 async function showLibrary() { const { mod, box } = await feature("library", "./library.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
 async function showHelp() {
@@ -281,8 +294,8 @@ function showLogin() {
 
   const hero = h("section", { class: "hero" },
     h("div", { class: "hero-copy" },
-      h("h1", { class: "hero-title" }, "Science for CSEC, in one place."),
-      h("p", { class: "hero-lead" }, `Lessons, homework, tests and past papers for seven CSEC science subjects. If you get something wrong, ${SITE.tutorName} explains it again, as many times as you need.`)),
+      h("h1", { class: "hero-title" }, "Your CSEC classes, in one place."),
+      h("p", { class: "hero-lead" }, `Lessons, homework, tests and past papers for twelve CSEC subjects: the sciences, Mathematics, English A, Information Technology, Geography and Principles of Business. If you get something wrong, ${SITE.tutorName} explains it again, as many times as you need.`)),
     h("div", { class: "hero-strip" }, SUBJECTS.map(sj => h("figure", { style: `--c:${sj.color}` },
       h("img", { src: subjectImage(sj.id), alt: "", loading: "eager", decoding: "async" }),
       h("figcaption", { title: sj.blurb }, sj.name)))));
@@ -329,7 +342,8 @@ function noticesCard(classes) {
     busy(e.target, async () => { await api.saveNotice({ text: t, classIds: ids, subject: curSubject() }); text.value = ""; toast("Notice posted"); draw(); }); } }, "Post notice");
   draw();
   return h("section", { class: "card" }, h("h2", {}, "Notices to students"), h("p", { class: "muted small" }, "Students see these at the top of My work. Leave every class unticked to send it to all your classes."),
-    text, h("div", { class: "row wrap" }, picks, h("span", { class: "grow" }), post), box);
+    text, h("div", { class: "row wrap" }, picks, h("span", { class: "grow" }),
+      h("button", { class: "btn secondary", title: "Send this notice to a WhatsApp chat or group", onclick: () => { const t = text.value.trim(); if (!t) return toast("Type the notice first", "bad"); import("./calendar.js").then(c => c.whatsapp(`${subj().name}: ${t}`)); } }, "Send on WhatsApp"), post), box);
 }
 
 async function showClass(classId) {
@@ -375,6 +389,7 @@ async function showClass(classId) {
       h("div", { class: "row" },
         h("button", { class: "btn secondary", onclick: () => printSlips(cls, active), disabled: !active.length }, "Print login slips"),
         h("button", { class: "btn ghost", onclick: () => showGradebook(classId) }, "Gradebook"),
+        h("button", { class: "btn ghost", onclick: () => showAttendance(classId) }, "Attendance"),
         h("button", { class: "btn ghost", onclick: async () => {
           const nn = prompt("Rename class", cls.name);
           if (nn && nn.trim()) { await api.updateClass(classId, { name: nn.trim() }); showClass(classId); }
@@ -454,6 +469,8 @@ async function showAssignments() {
       h("button", { class: "btn small", onclick: () => showSubmissions(a.id) }, a.type === "paper" ? "Enter scores" : "Results"),
       h("button", { class: "btn small ghost", onclick: () => showEditor(a.id) }, "Edit"),
       h("button", { class: "btn small ghost", onclick: async () => { await api.updateAssignment(a.id, { published: !a.published }); showAssignments(); } }, a.published ? "Unpublish" : "Publish"),
+      a.published && a.type !== "paper" ? h("button", { class: "btn small ghost", title: "Tell your class on WhatsApp", onclick: () => import("./calendar.js").then(c => c.whatsapp(`New ${(TYPE_LABEL[a.type] || "work").toLowerCase()} in ${subj().name}: ${a.title}${a.dueDate ? `, due ${fmtDate(new Date(a.dueDate).getTime())}` : ""}. Sign in here: ${c.siteLink()}`)) }, "WhatsApp") : null,
+      a.type !== "paper" ? h("button", { class: "btn small ghost", title: "Share with other teachers of this subject", onclick: () => import("./shared.js").then(m => m.shareAssignment(a, { api, toast, subject: curSubject() })) }, "Share with teachers") : null,
       a.type === "test" ? h("button", { class: "btn small ghost", onclick: async () => {
         await api.updateAssignment(a.id, { resultsReleased: !a.resultsReleased });
         toast(a.resultsReleased ? "Results hidden from students" : "Students can now see their marked test");
@@ -1009,9 +1026,23 @@ async function showStudentHome() {
   const done = list.filter(a => !todo.includes(a));
   shell(tabs("home"), h("section", { class: "hero small-hero" }, h("div", { class: "hero-avatar", id: "hero-avatar" }),
       h("div", {}, h("h1", {}, `Hi, ${user.name.split(" ")[0]}!`), h("p", { class: "lead" }, todo.length ? `You have ${todo.length} thing${todo.length === 1 ? "" : "s"} to do.` : "You're all caught up."))),
+    h("div", { id: "home-strip" }),
     recent.length ? h("section", { class: "card notices" }, h("h2", {}, "Notices from your teacher"), recent.map(n => h("div", { class: "notice-row" }, h("div", {}, n.text), h("div", { class: "muted small" }, n.createdAt ? fmtDate(n.createdAt) : "")))) : null,
     h("h2", {}, "To do"), todo.length ? todo.map(item) : h("p", { class: "empty" }, "Nothing to do right now."),
     done.length ? [h("h2", {}, "Done"), done.map(item)] : null);
+  // streak, exam countdown and the next dates (loaded after the page shows, so it stays fast)
+  Promise.all([import("./progress.js"), import("./calendar.js"), api.getStudy ? api.getStudy().catch(() => null) : null, api.listEvents ? api.listEvents().catch(() => []) : []]).then(([P, C, study, events]) => {
+    const strip = document.getElementById("home-strip"); if (!strip) return;
+    const streak = P.streakOf(study?.days || []), exam = P.examDateOf(events, study, user.subject || "chemistry");
+    const soon = C.allDates(events, list, { forStudent: true, subs }).filter(e => e.date >= P.ymd() && e.date <= P.addDays(P.ymd(), 7)).slice(0, 4);
+    strip.replaceChildren(h("button", { class: "card home-strip", onclick: () => showProgress() },
+        h("span", {}, h("strong", {}, streak ? `🔥 ${streak}-day streak` : "Start a streak today"), h("span", { class: "muted small" }, " · do some work every day")),
+        exam ? h("span", {}, h("strong", {}, `${Math.max(0, P.daysBetween(P.ymd(), exam.date))} days`), h("span", { class: "muted small" }, " to CXC")) : h("span", { class: "muted small" }, "Set your exam date"),
+        h("span", { class: "linkish" }, "My progress, revision plan and mock exams")),
+      soon.length ? h("section", { class: "card" }, h("h2", {}, "Coming up this week"), soon.map(e => h("div", { class: "plan-row" }, h("span", { class: "chip " + (C.KINDS[e.kind]?.[1] || "grey") }, C.KINDS[e.kind]?.[0] || "Date"),
+        h("strong", { class: "grow" }, e.title), h("span", { class: "muted small" }, new Date(e.date + "T12:00").toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" }))))) : "");
+    C.checkReminders(api, user, list, subs);
+  }).catch(() => {});
   const av = new Avatar(document.getElementById("hero-avatar"));
   av.say(todo.length ? "Pick something from your list and let's get started. Stuck? Open Lessons, or ask me anything in the Ask tab!" : "You're all caught up! Why not explore a lesson or try the Virtual lab?");
 }
@@ -1143,7 +1174,7 @@ function renderTake(a, sub) {
     submitted = true;
     clearTimeout(saveTimer);
     await busy(submitBtn, async () => {
-      try { await api.submitMine(a.id, answers, isTest ? events : null); clearDraft(localKey); }
+      try { await api.submitMine(a.id, answers, isTest ? events : null); clearDraft(localKey); import("./progress.js").then(p => p.markActive(api, user)); }
       catch (e) { submitted = false; try { localStorage.setItem("mcks-draft:" + localKey, JSON.stringify({ t: Date.now(), state: answers })); } catch (x) {} throw new Error("Couldn't submit: check your internet and press Submit again. Your answers are kept on this device."); }
       if (document.fullscreenElement) { try { await document.exitFullscreen(); } catch (e) {} }
       toast(auto ? "Time's up — your answers were submitted" : "Submitted!", "good");
@@ -1309,7 +1340,7 @@ async function start() {
   const forSubject = (x) => (x.subject || "chemistry") === curSubject();
   const raw = { listClasses: api.listClasses, createClass: api.createClass, listAssignments: api.listAssignments, listMyLessons: api.listMyLessons,
     saveMyLesson: api.saveMyLesson, listPapers: api.listPapers, savePaper: api.savePaper, askTutor: api.askTutor, listDocs: api.listDocs, saveDoc: api.saveDoc };
-  api.listAllClasses = raw.listClasses;
+  api.listAllClasses = raw.listClasses; api.listAssignmentsAll = raw.listAssignments; api.listMyLessonsAll = raw.listMyLessons; api.listPapersAll = raw.listPapers; api.listDocsAll = raw.listDocs;
   api.listClasses = async () => (await raw.listClasses()).filter(forSubject);
   api.createClass = (name) => raw.createClass(name, curSubject());
   api.listAssignments = async () => { const l = await raw.listAssignments(); return user?.role === "teacher" ? l.filter(forSubject) : l; };
@@ -1327,6 +1358,9 @@ async function start() {
   window.addEventListener("unhandledrejection", (e) => report(String(e.reason?.message || e.reason), e.reason?.stack));
 
   (window.requestIdleCallback || ((f) => setTimeout(f, 800)))(() => motion.start());
+  // A parent's private page: read-only, no sign-in
+  const parentCode = new URLSearchParams(location.search).get("parent");
+  if (parentCode) { import("./parents.js").then(m => m.renderParent(root, api, parentCode)).catch(() => { root.textContent = "Couldn't load this page. Check your internet connection."; }); return; }
   api.onAuth(async (u) => {
     user = u;
     learnMod?.lessonsChanged(); // never show one person's lesson list to the next person on this device

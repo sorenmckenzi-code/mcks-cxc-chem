@@ -272,7 +272,8 @@ export function renderEditor(root, lesson, ctx, { topics, classes }) {
       h("label", { class: "check big-check" }, pub, h("span", {}, h("strong", {}, "Published"), " — tick this when it's ready for students. Untick to hide it again.")), lockBox),
     blocksBox,
     h("div", { class: "card add-bar" }, h("span", { class: "strong" }, "Add:"), Object.entries(NAMES).map(([t, n]) => h("button", { class: "btn small secondary", type: "button", onclick: () => add(t) }, "+ " + n))),
-    h("div", { class: "editor-actions" }, h("button", { class: "btn", onclick: () => save(false) }, "Save"), h("button", { class: "btn secondary", onclick: () => save(true) }, "Save & preview"), status,
+    h("div", { class: "editor-actions" }, h("button", { class: "btn", onclick: () => save(false) }, "Save"), h("button", { class: "btn secondary", onclick: () => save(true) }, "Save & preview"),
+      h("button", { class: "btn ghost", title: "Give other teachers of this subject a copy", onclick: () => { if (!L.id || dirty) return ctx.toast ? ctx.toast("Save the lesson first, then share it.", "bad") : alert("Save the lesson first, then share it."); import("./shared.js").then(m => m.shareLesson(L, { api: ctx.api, toast: ctx.toast || ((t) => alert(t)), subject: ctx.subject })); } }, "Share with teachers"), status,
       h("span", { class: "grow" }), h("button", { class: "btn danger", onclick: del }, lesson ? "Delete lesson" : "Discard")),
     err));
   drawBlocks();

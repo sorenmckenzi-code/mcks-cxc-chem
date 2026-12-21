@@ -50,9 +50,35 @@ const ANIMALS = {
     head: `<ellipse cx="60" cy="74" rx="38" ry="34" fill="#8fcf7f" ${S}/>`,
     patch: `<ellipse cx="60" cy="92" rx="20" ry="10" fill="#c8eab4"/>`,
     eyeY: 70 },
+  rabbit: { name: "Digit", col: "#f3ede6",
+    back: `<ellipse cx="42" cy="26" rx="11" ry="27" fill="#f3ede6" ${S} transform="rotate(-10 42 26)"/><ellipse cx="42" cy="28" rx="5" ry="18" fill="#f6b8b8" transform="rotate(-10 42 28)"/>
+           <ellipse cx="78" cy="26" rx="11" ry="27" fill="#f3ede6" ${S} transform="rotate(10 78 26)"/><ellipse cx="78" cy="28" rx="5" ry="18" fill="#f6b8b8" transform="rotate(10 78 28)"/>`,
+    head: `<ellipse cx="60" cy="72" rx="44" ry="37" fill="#f3ede6" ${S}/>`,
+    patch: `<ellipse cx="60" cy="90" rx="19" ry="12" fill="#ffffff"/>`,
+    eyeY: 66, nose: true },
+  parrot: { name: "Polly", col: "#3fb85f",
+    back: `<path d="M50 34 Q44 6 58 2 Q58 18 62 30 Z" fill="#e2463b" ${S}/><path d="M60 32 Q64 4 78 6 Q70 20 68 34 Z" fill="#f2b705" ${S}/>`,
+    head: `<ellipse cx="60" cy="70" rx="42" ry="38" fill="#3fb85f" ${S}/>`,
+    patch: `<ellipse cx="40" cy="62" rx="13" ry="12" fill="#ffffff"/><ellipse cx="80" cy="62" rx="13" ry="12" fill="#ffffff"/><ellipse cx="60" cy="96" rx="22" ry="9" fill="#f2b705"/>`,
+    eyeY: 62, eyeX: 20, beak: true, noBlush: true },
+  mouse: { name: "Byte", col: "#b9bcc7",
+    back: `<circle cx="24" cy="38" r="21" fill="#b9bcc7" ${S}/><circle cx="24" cy="38" r="12" fill="#f6b8b8"/><circle cx="96" cy="38" r="21" fill="#b9bcc7" ${S}/><circle cx="96" cy="38" r="12" fill="#f6b8b8"/>`,
+    head: `<ellipse cx="60" cy="72" rx="40" ry="36" fill="#b9bcc7" ${S}/>`,
+    patch: `<ellipse cx="60" cy="90" rx="20" ry="13" fill="#e6e8ee"/><path d="M18 84 L36 86 M18 94 L36 90 M102 84 L84 86 M102 94 L84 90" stroke="${INK}" stroke-width="2.2" stroke-linecap="round"/>`,
+    eyeY: 68, nose: true },
+  bear: { name: "Atlas", col: "#a86b3c",
+    back: `<circle cx="30" cy="32" r="15" fill="#a86b3c" ${S}/><circle cx="30" cy="32" r="7" fill="#e0b48a"/><circle cx="90" cy="32" r="15" fill="#a86b3c" ${S}/><circle cx="90" cy="32" r="7" fill="#e0b48a"/>`,
+    head: `<ellipse cx="60" cy="70" rx="45" ry="39" fill="#a86b3c" ${S}/>`,
+    patch: `<ellipse cx="60" cy="88" rx="22" ry="15" fill="#e8c9a0"/>`,
+    eyeY: 64, nose: true },
+  lion: { name: "Leo", col: "#f2b544",
+    back: `<path d="M60 8 L70 20 L86 14 L88 30 L104 32 L98 46 L112 58 L100 68 L110 82 L94 88 L96 104 L80 102 L72 116 L60 106 L48 116 L40 102 L24 104 L26 88 L10 82 L20 68 L8 58 L22 46 L16 32 L32 30 L34 14 L50 20 Z" fill="#c9722e" ${S}/><circle cx="32" cy="38" r="9" fill="#f2b544" ${S}/><circle cx="88" cy="38" r="9" fill="#f2b544" ${S}/>`,
+    head: `<ellipse cx="60" cy="66" rx="38" ry="35" fill="#f2b544" ${S}/>`,
+    patch: `<ellipse cx="60" cy="84" rx="18" ry="12" fill="#fff1d6"/>`,
+    eyeY: 62, nose: true },
 };
 
-export const SUBJECT_HOST = { chemistry: "fox", biology: "frog", agriculture: "cow", hsb: "panda", physics: "owl", "integrated-science": "cat", "environmental-science": "turtle" };
+export const SUBJECT_HOST = { chemistry: "fox", biology: "frog", agriculture: "cow", hsb: "panda", physics: "owl", "integrated-science": "cat", "environmental-science": "turtle", mathematics: "rabbit", "english-a": "parrot", "information-technology": "mouse", geography: "bear", "principles-of-business": "lion" };
 export const HOSTS = Object.fromEntries(Object.entries(ANIMALS).map(([k, a]) => [k, a.name]));
 export const MOODS = ["happy", "talk", "wow", "think", "sad", "wink", "cheer"];
 

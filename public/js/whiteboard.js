@@ -70,7 +70,7 @@ export async function iconWordFor(sentence) {
 const photoCache = new Map();
 async function findPhoto(q) {
   const key = String(q || "").trim().toLowerCase();
-  if (!key) return null;
+  if (!key || document.documentElement.classList.contains("lite")) return null; // low-data mode: no web photos
   if (!photoCache.has(key)) photoCache.set(key, (async () => {
     try {
       const url = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrnamespace=6&gsrlimit=12&gsrsearch=${encodeURIComponent("filetype:bitmap " + key)}&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=640`;

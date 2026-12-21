@@ -3,16 +3,19 @@ import { SITE } from "./config.js";
 function h(tag, attrs = {}, ...kids) { const el = document.createElement(tag); for (const [k, v] of Object.entries(attrs || {})) { if (v == null || v === false) continue; if (k.startsWith("on") && typeof v === "function") el.addEventListener(k.slice(2).toLowerCase(), v); else if (k === "class") el.className = v; else el.setAttribute(k, v); } for (const c of kids.flat(Infinity)) if (c != null && c !== false) el.append(c instanceof Node ? c : document.createTextNode(String(c))); return el; }
 
 const SECTIONS = [
-  ["Who runs this site", [`${SITE.title} is a free learning website for CSEC science classes. It is run by the teacher who set it up (the site owner). Each teacher who uses it is responsible for their own classes.`]],
+  ["Who runs this site", [`${SITE.title} is a free learning website for CSEC classes. It is run by the teacher who set it up (the site owner). Each teacher who uses it is responsible for their own classes.`]],
   ["What we keep", [
     "Teachers: name, email address, the subjects they teach, and the work they create (classes, lessons, quizzes, tests, documents, past papers).",
     "Students: first and last name as typed by their teacher, class, a username and pass key made by the site (no email address is needed), and their answers, marks and progress.",
+    "Revision plans, mock exam results and streaks from My progress, and attendance marks entered by the teacher.",
     "A small log of website errors (what went wrong and on which page, never student names), and a count of how much the database is used each day.",
   ]],
   ["Who can see it", [
     "A student sees only their own work, marks and the lessons and handouts their teacher shares.",
     "A teacher sees only their own classes and students. Other teachers cannot see them, even in the same subject.",
     "The site owner can open any teacher's space to help them or fix problems.",
+    "If a teacher makes a parent page, anyone with that page's private link can see that one student's first name, last initial, marks, missing work, attendance and predicted grade, but nothing else. The teacher can switch a link off at any time.",
+    "Lessons or quizzes a teacher chooses to share go to other approved teachers. Students, classes and marks are never shared.",
     "Nobody else. Information is never sold, and there are no advertisements or tracking cookies.",
   ]],
   ["Prof. Atom and the AI helper", [

@@ -1,7 +1,7 @@
 {
   "name": "MCK Schools Hub",
   "short_name": "MCK Hub",
-  "description": "Lessons, homework, tests and past CXC papers for CSEC science subjects.",
+  "description": "Lessons, homework, tests and past CXC papers for twelve CSEC subjects.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

@@ -25,7 +25,7 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - Never put student names into anything sent to an AI service.
 
 ## Hub structure (added Dec 2026)
-- `subjects.js`: 7 subjects with syllabus topic lists (ids C01…, BIO01…, AGR…, HSB…, PHY…, INT…, ENV…). Chemistry alone has built-in lessons, the question bank and the virtual lab.
+- `subjects.js`: 12 subjects with syllabus topic lists (ids C01…, BIO01…, AGR…, HSB…, PHY…, INT…, ENV…, MTH…, ENG…, IT…, GEO…, POB…). Chemistry alone has built-in lessons and the question bank; the others use `lib-<subject>.js`.
 - Every class / assignment / teacher lesson / paper has `subject` (missing = chemistry). Teachers pick their subject in the header; `app.js` wraps the api list functions so everything is filtered to the current subject. Students carry `subject` on their user doc (copied from the class).
 - Teacher sign-up: owner (email in rules `teacherEmails()`) becomes teacher + `admin`; everyone else is `role: "pending"` until approved on the Admin page. Every teacher's data is keyed by `teacherUid`, so teachers of the same subject have separate class spaces.
 - Feature files (lazy loaded, each exports `render(container, ctx)`): `papers.js` (past CXC papers: PDF text via self-hosted pdf.js in `public/vendor/`, questions tagged to topics, shown on lesson pages), `tools.js` (whiteboard animator, PowerPoint maker with self-hosted pptxgenjs, flashcards, research, AI picture maker), `admin.js`, `review.js` (teach-until-I-understand), `cxc-quiz.js` (quiz builder).
@@ -55,3 +55,13 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - Library has Practice Paper 1/2 Sets A/B (`exam:p1a` etc., original questions; not CXC copies). Topic pages show `examPractice`.
 - Read-saving: backend caches READS for 60 s (any write clears it; `api.forgetCache()`), images cached in Cache Storage `mcks-img-v1`, daily read/write counts in `usage/{date}`; Admin shows a usage meter (advise Blaze when it warns).
 - Whiteboard: side pictures sit in x 600–830 and demos in x 440–820 so the animal host (bottom-right 112 px) never covers them; per-section demos match the section heading only.
+
+## Progress, calendar, attendance, parents, sharing, backup, settings, 5 new subjects (added Dec 2026)
+- Students: `progress.js` (My progress tab): CXC countdown (calendar event kind `cxc` or the student's own date), predicted grade (`predict`: work + mocks, bands I ≥75, II ≥60, III ≥50, IV ≥40, V ≥30), spaced-repetition planner (`planDays`/`rate`, boxes 1-2-4-8-16-32 days), timed Paper 1 mock from `library.questionPool(subject)` (resumes from localStorage `mcks-mock:<uid>:<subject>`), streaks (`markActive` on submit) and badges. One record per student: `study/{uid}`.
+- `calendar.js` (Calendar tab, both roles): `events` collection; work due dates shown automatically; `.ics` download with alarms the evening before; "Remind me on this device" (Notification API, checked on student home). `whatsapp(text)` helper used on work rows, notices and dates.
+- `attendance.js`: `attendance/{classId}_{yyyy-mm}` {days: {date: {uid: P|A|L|E}}}, auto-saves, monthly summary, print, CSV.
+- `parents.js`: `parentViews/{16-char code}` snapshots (first name + last initial, work status, marks, attendance, predicted grade); `?parent=CODE` renders read-only with no sign-in (`allow get: if true`, never list).
+- `shared.js`: `shared` collection, readable by approved teachers; pictures travel inside as `imageData` and are re-saved on "Add to my space".
+- `backup.js`: JSON of everything + CSV of all marks (uses `api.listAssignmentsAll` etc., unfiltered by subject).
+- `settings.js` (header "Settings"): text size, OpenDyslexic (self-hosted, OFL), high contrast, less motion, low-data mode (`html.lite`: no web photos, device voice), offline save (fetches `offline-files.json`, generated in pages.yml). Firestore uses `persistentLocalCache`; `sw.js` keeps Firebase SDK and fonts in `mcks-libs-v1`.
+- New subjects: Mathematics (rabbit host), English A (parrot), Information Technology (mouse), Geography (bear), Principles of Business (lion); content in `lib-mathematics.js`, `lib-english-a.js`, `lib-information-technology.js`, `lib-geography.js`, `lib-principles-of-business.js` (6 MCQs per topic); sims in `sims-more.js`; Flow pictures `img/subject-<id>.jpg`.
