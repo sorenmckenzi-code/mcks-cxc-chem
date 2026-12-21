@@ -186,7 +186,8 @@ const BUILD = {
     el("circle", { cx, cy, r: 34, fill: "#fbbf24", stroke: GOLD, "stroke-width": 3 }, g); txt(g, cx, cy + 7, "Sun", 20);
     const earth = el("circle", { r: 15, fill: BLUE, stroke: INK, "stroke-width": 2 }, g), moon = el("circle", { r: 6, fill: "#9ca3af", stroke: INK, "stroke-width": 1 }, g);
     const lab = txt(g, 0, 0, "Earth", 18);
-    txt(g, b.x + b.w / 2, b.y + b.h - 2, "Earth orbits the Sun in a year; the Moon orbits Earth in about a month", 18);
+    txt(g, b.x + b.w / 2, b.y + b.h - 24, "Earth orbits the Sun in a year;", 18);
+    txt(g, b.x + b.w / 2, b.y + b.h - 2, "the Moon orbits Earth in about a month", 18);
     loop(live, (t) => { const a = t * .5, ex = cx + R * Math.cos(a), ey = cy + R * Math.sin(a); earth.setAttribute("cx", ex); earth.setAttribute("cy", ey); const m = t * 6; moon.setAttribute("cx", ex + 30 * Math.cos(m)); moon.setAttribute("cy", ey + 30 * Math.sin(m)); lab.setAttribute("x", ex); lab.setAttribute("y", ey - 24); });
   },
   cell(g, type, b) {

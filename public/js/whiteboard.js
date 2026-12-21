@@ -61,7 +61,7 @@ async function findIcon(word) {
   return loose ? set.icons[loose] : null;
 }
 /** Picks a word from a sentence that has a matching icon. */
-async function iconWordFor(sentence) {
+export async function iconWordFor(sentence) {
   const set = await loadIcons();
   const words = String(sentence).toLowerCase().match(/[a-z]{3,}/g) || [];
   for (const w of words) { if (STOP.has(w)) continue; if (SYN[w] || set.icons[w] || set.icons[w.replace(/s$/, "")]) return w; }
@@ -100,11 +100,11 @@ const DEMO_FOR = [
   [/states? of matter|kinetic (particle )?theory|particle theory/i, ["particles:solid", "particles:liquid", "particles:gas"]],
   [/\bsolids?\b/i, ["particles:solid"]], [/\bliquids?\b/i, ["particles:liquid"]], [/\bgas(es)?\b|evaporat|boiling/i, ["particles:gas"]],
   [/diffusion|osmosis/i, ["diffusion"]],
-  [/sound|longitudinal/i, ["wave:longitudinal"]], [/\bwaves?\b|wavelength|frequency|electromagnetic/i, ["wave:transverse"]],
+  [/\bsound\b|longitudinal/i, ["wave:longitudinal"]], [/\bwaves?\b|wavelength|frequency|electromagnetic/i, ["wave:transverse"]],
   [/parallel circuit/i, ["circuit:parallel"]], [/circuit|electric current|ohm|resistance|voltage|electricity/i, ["circuit:series", "circuit:parallel"]],
   [/lens|lenses|magnif/i, ["lens:convex", "lens:concave"]], [/refraction/i, ["refraction"]], [/reflection|mirror/i, ["reflection"]],
-  [/magnet/i, ["magnet"]], [/pendulum|oscillat|simple harmonic/i, ["pendulum"]],
-  [/solar system|orbit|planet|the moon|seasons|universe|space/i, ["orbit"]],
+  [/\bmagnet/i, ["magnet"]], [/pendulum|oscillat|simple harmonic/i, ["pendulum"]],
+  [/solar system|\borbits?\b|\bplanets?\b|\bthe moon\b|universe|outer space|\bspace (and|travel|exploration)\b/i, ["orbit"]],
   [/plant cell|chloroplast/i, ["cell:plant"]], [/animal cell/i, ["cell:animal"]], [/\bcells?\b|cell structure/i, ["cell:plant", "cell:animal"]],
   [/water cycle|hydrological/i, ["cycle:Evaporation,Condensation,Precipitation,Collection"]],
   [/carbon cycle/i, ["cycle:Photosynthesis,Feeding,Respiration,Decay,Combustion"]],
@@ -188,7 +188,7 @@ export function scriptFromLesson(l) {
     if (s.tip) draw.push({ t: "text", v: shorten(s.tip.replace(/\*\*/g, ""), 9) });
     else if (s.like) draw.push({ t: "text", v: shorten(s.like.replace(/\*\*/g, ""), 9) });
     if (s.dia?.[0]) draw.push({ t: "diagram", v: s.dia[0] });
-    else { const d = demosFor(s.h + " " + s.t)[0] || demos.shift(); if (d) draw.push({ t: "demo", v: d }); }
+    else { const d = demosFor(s.h)[0] || demos.shift(); if (d) draw.push({ t: "demo", v: d }); } // match on the heading only, so a passing word in the text never brings in an unrelated demo
     scenes.push({ say: say.replace(/\*\*/g, ""), draw });
   }
   return cleanScript({ title: l.title, scenes });
@@ -219,7 +219,7 @@ function movePenAlong(node, ms, run) {
     const k = Math.min(1, (performance.now() - t0) / ms);
     let x, y;
     if (isText) { x = bb.x + bb.width * k; y = bb.y + bb.height * (0.72 + 0.12 * Math.sin(k * 40)); }
-    else if (total) { const pt = node.getPointAtLength(total * k); x = pt.x; y = pt.y; }
+    else if (total && node.isConnected) { try { const pt = node.getPointAtLength(total * k); x = pt.x; y = pt.y; } catch {} }
     else { x = bb.x + bb.width * k; y = bb.y + bb.height / 2; }
     const [bx, by] = toBoard(x, y);
     pen.setAttribute("transform", `translate(${bx} ${by})`);
@@ -306,7 +306,8 @@ export function createPlayer(container, script, opts = {}) {
     t.textContent = str; return t;
   };
   async function sideVisual(it, k, run) {
-    const box = { x: 640, y: 60 + k * 230, w: 280, hgt: 200 };
+    // kept left of the animal host in the bottom-right corner
+    const box = { x: 600, y: 50 + k * 220, w: 230, hgt: 170 };
     if (it.t === "photo") {
       const ph = await findPhoto(it.v);
       if (!ph || !run.alive) return;
@@ -335,7 +336,7 @@ export function createPlayer(container, script, opts = {}) {
     }
     // icon
     const body = await findIcon(it.v);
-    const g = el("g", { transform: `translate(${box.x + 40} ${box.y}) scale(${200 / 24})` }, svg);
+    const g = el("g", { transform: `translate(${box.x + 40} ${box.y}) scale(${160 / 24})` }, svg);
     if (body) {
       const tmp = new DOMParser().parseFromString(`<svg xmlns="${NS}">${body}</svg>`, "image/svg+xml").documentElement;
       const parts = [...tmp.querySelectorAll("path, circle, rect, line, polyline, polygon, ellipse")];
@@ -344,8 +345,8 @@ export function createPlayer(container, script, opts = {}) {
         c.setAttribute("stroke-linecap", "round"); c.setAttribute("stroke-linejoin", "round"); g.append(c);
         await drawOn(c, Math.max(120, 700 / parts.length), run, false);
       }
-    } else { const r = el("rect", { x: 1, y: 3, width: 22, height: 16, rx: 2, fill: "none", stroke: INK[1], "stroke-width": 0.6 }, g); await drawOn(r, 400, run, false); }
-    await drawOn(textNode(box.x + 140, box.y + 230, String(it.v).slice(0, 18), 30, INK[0], "middle"), 400, run);
+    } else { g.remove(); return; } // no matching picture: draw nothing rather than an empty box
+    const label = String(it.v).trim(); if (label.length <= 20) await drawOn(textNode(box.x + 120, box.y + box.hgt + 14, label, 28, INK[0], "middle"), 400, run);
   }
 
   async function drawScene(sc, i) {
@@ -364,7 +365,7 @@ export function createPlayer(container, script, opts = {}) {
     if (demo) {
       const dm = await loadDemos();
       const full = !words.length;
-      const bx = full ? { x: 90, y: 40, w: 780, h: 470 } : { x: 450, y: 40, w: 480, h: 470 };
+      const bx = full ? { x: 80, y: 30, w: 730, h: 470 } : { x: 440, y: 30, w: 380, h: 400 }; // clear of the host corner
       const holder = el("g", { opacity: 0 }, svg);
       const ok = dm.draw(holder, demo.v, bx, live);
       if (ok) { holder.style.transition = "opacity 700ms ease"; holder.getBoundingClientRect(); holder.setAttribute("opacity", 1); }

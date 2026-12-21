@@ -114,6 +114,49 @@ const TEACHER = [
     "Drafts that students can't see yet also save online by themselves.",
     "If the page closes before you save, open the same editor again and press Bring them back.",
   ], ["Published work is only changed when you press Save, so students never see half-finished edits."]],
+  ["Print a test and its answer sheet", "Every quiz and test comes with a checked answer sheet.", [
+    "In Work & tests, click Print / save next to the work (or press it inside the editor).",
+    "Choose Question paper, Answer sheet, or both.",
+    "Press Print, Save as PDF, or Save as Word to get a file you can edit.",
+  ], ["Before you publish, the site checks every answer key. If a question has a blank option or no correct answer, it tells you which one to fix."]],
+  ["See work the way students will", "", [
+    "Click Preview next to any work, lesson or Ready-made item.",
+    "You can answer the questions and see the marking. Nothing is saved or sent to students.",
+  ], []],
+  ["Pictures in questions and swapping a question", "", [
+    "In the editor, press Add picture under a question to put in a diagram or photo. Large photos are shrunk so they load fast.",
+    "Press Replace to swap a question for a similar one on the same topic, or Duplicate to copy it.",
+    "For an answer you mark yourself, choose a hand-marked question and type your mark scheme.",
+  ], []],
+  ["Documents and lesson plans", "Write worksheets, schemes of work, lab reports and letters, and share them with classes.", [
+    "Open Documents and, under Make a new document, pick a template or Blank document.",
+    "Type straight onto the page. It saves by itself.",
+    "Press Lesson plan generator to fill in a CSEC lesson plan for any topic in seconds, then edit it.",
+    "Press Share with my classes to show it under your students' Handouts. Print, Word and PDF buttons are on every document.",
+  ], []],
+  ["Practice papers and exam practice", "", [
+    "Open Ready-made. Each subject has Practice Paper 1 (multiple choice) and Practice Paper 2 (structured), Sets A and B, with mark schemes.",
+    "Topic and lesson pages also have Exam practice questions in the CXC style, with feedback.",
+  ], ["These are written for this site. Official CXC past papers can be bought from the CXC store, and your own copies can be uploaded under Past papers for your students only."]],
+  ["Reports for your classes", "", [
+    "In the results of a quiz, press Question analysis to see which questions most students got wrong.",
+    "In the Gradebook, press Topic report to see each topic's average, and Parent reports to print one page per student.",
+  ], []],
+  ["Class notices", "", [
+    "On the Classes page, type a notice and press Post notice. Your students see it on their home page.",
+  ], []],
+  ["Run a live class quiz", "Like a game show: students answer on their phones and see a leaderboard.", [
+    "Open Teacher tools and press Live class quiz.",
+    "Pick a Ready-made topic quiz or one of your own, and choose the time per question.",
+    "Show the room code on the board. Students open Live quiz and type it.",
+    "Press Start, then Next after each question. Faster correct answers score more.",
+  ], []],
+  ["SBA helper", "Keep SBA marks for each practical by skill.", [
+    "Open Teacher tools and press SBA helper, then choose the class.",
+    "Add each practical and tick the skills it assesses (ORR, MM, AI, PD, DR).",
+    "Type marks in the grid. The summary adds them up and can scale them to the CXC total.",
+    "Print the summary or download it as a spreadsheet (CSV).",
+  ], []],
   ["Approve new teachers (site owner only)", "", [
     "Open the Admin tab.",
     "Under Teachers waiting for approval, click Approve or Reject.",
@@ -154,8 +197,18 @@ const STUDENT = [
     "Whiteboard animator: type any topic to watch a short animated lesson.",
     "Research: look things up on Wikipedia and find pictures.",
   ], []],
+  ["Join a live quiz", "", [
+    "When your teacher shows a room code, open Live quiz and type it.",
+    "Tap your answer quickly. Faster correct answers score more.",
+  ], []],
+  ["Handouts and notices", "", [
+    "Handouts shows worksheets and notes your teacher shared. Notices from your teacher appear on My work.",
+  ], []],
 ];
 const BOTH = [
+  ["Forgot your password? (teachers)", "", [
+    "On the sign-in page type your email, press Forgot password? and check your inbox for a reset link.",
+  ], ["Students use a pass key instead. Ask your teacher if you've lost it."]],
   ["Put the site on your phone like an app", "", [
     "Open the site in Chrome (Android) or Safari (iPhone).",
     "Android: tap the ⋮ menu, then Add to Home screen or Install app. iPhone: tap Share, then Add to Home Screen.",

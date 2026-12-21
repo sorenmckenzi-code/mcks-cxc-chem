@@ -45,3 +45,13 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - `autosave.js` `draftKeeper`: device copy every few seconds + automatic cloud save of unpublished drafts; used by the assignment, lesson and paper editors and the whiteboard script. Student answers are kept on the device (`mcks-draft:ans:<uid>:<aid>`) and re-sent when back online.
 - Owner view: Admin → "Open their space" → `api.actAs(uid)` (all reads/writes use that teacher's uid; rules allow `isAdmin()` on teacher-owned collections and student user docs). `api.stopActing()` returns.
 - `tests/run.mjs` also checks every library topic's content.
+
+## Documents, printing, reports, live quiz, SBA, usage (added Dec 2026)
+- `printables.js`: `checkKey` (blocks publishing on blank options/missing answers), question paper + answer sheet, Print / Save as Word (.doc HTML) / Save as PDF. `preview.js`: student view of any work, nothing saved.
+- `docs.js`: editable documents (collection `docs`, sanitised HTML, images as `data-img` ids), templates, `lessonPlanHtml` lesson plan generator, "Share with my classes" → student Handouts.
+- `reports.js`: question analysis, topic report, parent reports. Notices: collection `notices` (Classes page; student home).
+- `livequiz.js`: `rooms/{code}` (+ `answers`) with a `session` field; teacher hosts, students join with the code. `sba.js`: `sba/{classId}` marks per practical/skill.
+- `privacy.js` plain-language privacy page; teacher "Forgot password?" uses `api.resetPassword`.
+- Library has Practice Paper 1/2 Sets A/B (`exam:p1a` etc., original questions; not CXC copies). Topic pages show `examPractice`.
+- Read-saving: backend caches READS for 60 s (any write clears it; `api.forgetCache()`), images cached in Cache Storage `mcks-img-v1`, daily read/write counts in `usage/{date}`; Admin shows a usage meter (advise Blaze when it warns).
+- Whiteboard: side pictures sit in x 600–830 and demos in x 440–820 so the animal host (bottom-right 112 px) never covers them; per-section demos match the section heading only.

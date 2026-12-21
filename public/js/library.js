@@ -50,7 +50,8 @@ async function explainerScript(d, subject) {
   const scenes = [{ say: `Let's learn about ${d.t.title}. ${d.s || ""}`.trim(), draw: [{ t: "title", v: d.t.title }] }];
   for (const [hd, tx] of (d.n || []).slice(0, 6)) {
     const sents = tx.match(/[^.!?]+[.!?]+/g) || [tx];
-    scenes.push({ say: sents.slice(0, 2).join(" ").trim(), draw: [{ t: "title", v: hd }, { t: "text", v: wb.keyPhrase(sents[0], 9) }, ...(sents[1] ? [{ t: "text", v: wb.keyPhrase(sents[1], 9) }] : []), { t: "icon", v: hd }] });
+    const icon = await wb.iconWordFor(hd); // only when the heading itself has a matching picture
+    scenes.push({ say: sents.slice(0, 2).join(" ").trim(), draw: [{ t: "title", v: hd }, { t: "text", v: wb.keyPhrase(sents[0], 9) }, ...(sents[1] ? [{ t: "text", v: wb.keyPhrase(sents[1], 9) }] : []), ...(icon ? [{ t: "icon", v: icon }] : [])] });
   }
   if (d.tip) scenes.push({ say: `Exam tip: ${d.tip}`, draw: [{ t: "title", v: "Exam tip" }, { t: "text", v: wb.keyPhrase(d.tip, 10) }] });
   const s = wb.cleanScript({ title: d.t.title, scenes, subject }); wb.addDemos(s, d.t.title); return s;
