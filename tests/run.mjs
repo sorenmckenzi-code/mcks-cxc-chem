@@ -73,5 +73,20 @@ for (const [sid, file] of [["biology", "lib-biology.js"], ["physics", "lib-physi
   }
   ok(!bad.length, `extra practice questions complete (${Object.values(all).flat().length})${bad.length ? " → " + bad.slice(0, 5).join("; ") : ""}`);
 }
+// learning games: every topic has enough for both any-topic games, and the game files are in place
+{
+  const { existsSync } = await import("node:fs");
+  globalThis.localStorage ??= { getItem() { return null; }, setItem() {} };
+  const L = await imp("library.js"); const bad = [];
+  for (const f of ["gate-glider", "pair-lab", "light-work"]) if (!existsSync(new URL(`../public/games/${f}.html`, import.meta.url)) || !existsSync(new URL(`../public/games/covers/${f}.jpg`, import.meta.url))) bad.push(f + " file or cover missing");
+  for (const sj of subjMod.SUBJECTS) for (const t of sj.topics) {
+    const d = await L.topicData(sj.id, t.id);
+    const items = (d?.q || []).filter(([q, o, a]) => q && o && o.length >= 2 && o.length <= 4 && Number.isInteger(+a));
+    let terms = (d?.k || []).filter(x => x?.[0] && x?.[1]).length; const notes = (d?.n || []).filter(([hd, tx]) => hd && hd.length <= 42 && String(tx).length > 20).length;
+    if (terms < 4 && notes >= 3) terms += notes;
+    if (items.length < 2) bad.push(t.id + " not enough questions for Gate Glider"); if (terms < 3) bad.push(t.id + " not enough pairs for Pair Lab");
+  }
+  ok(!bad.length, `learning games ready for every topic${bad.length ? " → " + bad.slice(0, 5).join("; ") : ""}`);
+}
 console.log(fails ? `\n${fails} check(s) failed` : "\nAll checks passed");
 process.exit(fails ? 1 : 0);

@@ -72,3 +72,8 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - Empty states (`.empty`) show original hand-drawn doodles from `img/doodles/` (book default; `art-calendar`, `art-done`, `art-quiz`; `no-art` to hide).
 - Front page "What's inside" uses real screenshots in `img/shots/` (retake them in demo mode if the screens change).
 - Menus wrap onto a second line on wide screens; on phones the header buttons get their own row.
+
+## Learning games (added Dec 2026)
+- `games.js` (student tab "Games", teacher Tools → "Learning games", lesson pages "Play a game on this topic" via `gameButtons`): topic pack from `library.topicData` (MCQs with `why`, key words; few key words → note heading + first sentence) or AI (`genquiz` + `flashcards` + `teach`) for any typed concept. Flow: Learn it → Watch how to play (`game.html#demo`, robot plays with captions, iframe not clickable) → Ready → `#play`. Results come back by postMessage `mcks-game` (or by watching `game.mode` for Light Work); students get `markActive`.
+- Games in `public/games/` are single HTML files built with the game-studio kit; sources in `games-src/` (see its README). Gate Glider and Pair Lab work for every topic (tests/run.mjs checks all 202). Light Work (studio's finished optics game) shows for PHY09/PHY10; the hub drives its robot for the demo and restores the player's saves (`keepSaves`, demo frame removed before restoring).
+- Game saves are per topic (`gs-gg-<pack id>-…`, `gs-pl-<pack id>-…`).

@@ -228,6 +228,7 @@ function renderTopicPage(root, t, ctx) {
     topicNotes(t.subject, t.id),
     extras,
     simButtons(t.id, ctx),
+    gameButtons(t.id, ctx),
     examPractice(t.subject, t.id),
     pastPaperBlock(t.id, ctx),
     h("div", { class: "lesson-nav" }, prev ? h("button", { class: "btn ghost", onclick: () => ctx.openLesson(prev.id) }, `← ${prev.title}`) : h("span"),
@@ -267,6 +268,7 @@ export function renderLesson(root, id, ctx) {
         h("button", { class: "btn tiny ghost", onclick: () => ask(`Quiz me on "${s.h}" (${l.title}).`, "quiz") }, "Quiz me")))),
     extras,
     simButtons(l.id, ctx),
+    gameButtons(l.id, ctx),
     examPractice("chemistry", l.id),
     pastPaperBlock(l.id, ctx),
     l.demos.length ? h("section", { class: "card" }, h("h2", {}, "Try it in the virtual lab"), h("div", { class: "demo-buttons" }, l.demos.map(d => DEMOS[d] ? h("button", { class: "btn secondary", onclick: () => ctx.openLab(d) }, DEMOS[d].title) : null))) : null,
@@ -370,6 +372,12 @@ function examPractice(subject, topicId) {
 }
 
 /** Buttons that open the simulations for one topic (used on lesson and topic pages). */
+export function gameButtons(topicId, ctx) {
+  if (!ctx.openGames) return "";
+  return h("section", { class: "card sim-links" }, h("h2", {}, "Play a game on this topic"),
+    h("p", { class: "muted small" }, "The game explains the idea first, shows you how to play, then you play."),
+    h("div", { class: "demo-buttons" }, h("button", { class: "btn secondary", onclick: () => ctx.openGames({ topic: topicId }) }, "Learning games")));
+}
 export function simButtons(topicId, ctx) {
   const box = h("section", { class: "card sim-links", hidden: true });
   import("./sims.js").then(({ simsForTopic }) => {

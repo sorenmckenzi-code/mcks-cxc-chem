@@ -36,6 +36,8 @@ jobs:
           files += ["js/app.js?v=" + v] + [f"js/{f}?v={v}" for f in sorted(os.listdir("js")) if f.endswith(".js") and f != "app.js"]
           files += [f"vendor/{f}" for f in sorted(os.listdir("vendor")) if f.endswith((".js", ".woff2", ".json")) and f not in big]
           files += [f"img/{f}" for f in sorted(os.listdir("img")) if f.endswith((".jpg", ".png", ".svg")) and f != "banner-photo.jpg"]
+          files += [f"img/doodles/{f}" for f in sorted(os.listdir("img/doodles")) if f.endswith(".svg")]
+          files += [f"games/{f}?v={v}" for f in sorted(os.listdir("games")) if f.endswith(".html")] + [f"games/covers/{f}" for f in sorted(os.listdir("games/covers"))]
           json.dump(files, open("offline-files.json", "w"))
           print(len(files), "files")
           PY

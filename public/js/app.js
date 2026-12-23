@@ -137,7 +137,7 @@ function shell(...content) {
   motion.toTop();
 }
 // Flow desk photos shown as a calm band under the menu on the main browsing pages (hidden in low-data mode)
-const DESK = { lessons: "lessons", lab: "lab", calendar: "calendar", progress: "progress", library: "library", tools: "tools", live: "live" };
+const DESK = { lessons: "lessons", lab: "lab", calendar: "calendar", progress: "progress", library: "library", tools: "tools", live: "live", games: "live" };
 function deskBand(name) {
   return h("div", { class: "desk-band", "aria-hidden": "true" }, h("img", { src: `img/desk-${name}.jpg`, alt: "", width: 1124, height: 420, decoding: "async" }));
 }
@@ -156,6 +156,7 @@ function navFor(active) {
     t("tools", "Study tools", () => showTools()),
     t("calendar", "Calendar", () => showCalendar()),
     t("docs", "Handouts", () => showDocs()),
+    t("games", "Games", () => showGames()),
     t("live", "Live quiz", () => showLive()),
     t("lab", "Virtual lab", () => showLab()));
   return h("nav", { class: "tabs" },
@@ -174,7 +175,7 @@ function navFor(active) {
 }
 
 // ------------------------------------------------------------------ lessons, virtual teacher, lab
-const learnCtx = () => ({ api, user, toast, subject: curSubject(), openPapers: () => showPapers(), openTool: (t) => showTools(t), openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
+const learnCtx = () => ({ api, user, toast, subject: curSubject(), openPapers: () => showPapers(), openTool: (t) => showTools(t), openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id), openGames: (o) => showGames(o),
   openCustom: (id) => showCustom(id), editLesson: (id, topic) => showLessonEditor(id, topic), lessonsChanged: () => learnMod?.lessonsChanged() });
 let learnMod = null;
 async function learn(tab, art) {
@@ -197,7 +198,7 @@ async function feature(tab, file, art) {
 }
 const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid),
   openDocs: () => showDocs(), openDoc: (id) => showDocs({ docId: id }), openDocPlan: () => showDocs({ newPlan: true }),
-  openLive: () => showLive(), openSba: () => showSba(), openLibrary: () => showLibrary(),
+  openLive: () => showLive(), openGames: (o) => showGames(o), openSba: () => showSba(), openLibrary: () => showLibrary(),
   openCalendar: () => showCalendar(), openAttendance: (cid) => showAttendance(cid), openParents: () => showParents(), openShared: () => showShared(), openBackup: () => showBackup() });
 async function showPapers(id) { const { mod, box } = await feature("papers", "./papers.js"); if (mod) await mod.render(box, { ...featureCtx(), paperId: id }); }
 async function actAs(uid) {
@@ -207,6 +208,7 @@ async function actAs(uid) {
 function stopActing() { user = api.stopActing(); learnMod?.lessonsChanged(); showAdmin(); }
 async function showDocs(extra = {}) { const { mod, box } = await feature("docs", "./docs.js"); if (mod) await mod.render(box, { ...featureCtx(), ...extra }); }
 async function showSba() { const { mod, box } = await feature("tools", "./sba.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showGames(o = {}) { const { mod, box } = await feature(user?.role === "teacher" ? "tools" : "games", "./games.js", user?.role === "teacher" ? null : "games"); if (mod) { await mod.render(box, featureCtx(), o); cleanup = () => mod.stop?.(); } }
 async function showLive() { const { mod, box } = await feature(user?.role === "teacher" ? "tools" : "live", "./livequiz.js", user?.role === "teacher" ? null : "live"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
 async function showCalendar() { const { mod, box } = await feature("calendar", "./calendar.js", "calendar"); if (mod) await mod.render(box, featureCtx()); }
 async function showAttendance(classId) { const { mod, box } = await feature("tools", "./attendance.js"); if (mod) await mod.render(box, { ...featureCtx(), classId }); }

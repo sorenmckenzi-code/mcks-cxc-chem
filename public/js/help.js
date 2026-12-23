@@ -145,6 +145,12 @@ const TEACHER = [
   ["Class notices", "", [
     "On the Classes page, type a notice and press Post notice. Your students see it on their home page.",
   ], []],
+  ["Learning games", "Games for any topic.", [
+    "Open Teacher tools and press Learning games (students have a Games tab).",
+    "Pick a topic. Gate Glider and Pair Lab are made from the topic's notes, key words and questions with explanations. Physics light topics also have Light Work.",
+    "Each game goes: the idea first, then a how-to-play film where the computer plays, then Ready and play.",
+    "Students' scores come back to the Games page with explanations of what they missed. Playing counts toward their streak.",
+  ], ["Type any concept to have the AI make games for it. Check AI questions before using them in class."]],
   ["Run a live class quiz", "Like a game show: students answer on their phones and see a leaderboard.", [
     "Open Teacher tools and press Live class quiz.",
     "Pick a Ready-made topic quiz or one of your own, and choose the time per question.",
@@ -198,11 +204,18 @@ const TEACHER = [
   ], []],
 ];
 const STUDENT = [
-  ["Sign in", "", [
+["Sign in", "", [
     "On the front page, find Student sign in.",
     "Type the username from your login slip (for example K7Q2AB-03) and your 6-digit pass key.",
     "Click Start learning.",
   ], ["Lost your slip? Ask your teacher. They can see your pass key."]],
+  ["Learning games", "Learn a topic by playing.", [
+    "Open Games. Pick a topic, or type any concept and the AI makes the games for it.",
+    "Choose a game and press Learn it, then play. First you read the idea: short notes and key words.",
+    "Press Show me how to play. The computer plays the game for you with captions, like a short video.",
+    "Press Ready when you're set. Now you play. Wrong answers stop the game and explain the right answer.",
+    "At the end you see your score and the questions to look at again, with their explanations.",
+  ], ["Every lesson page also has a Play a game on this topic button.", "Gate Glider and Pair Lab work for every topic. Physics light topics also have Light Work, a puzzle game built on the real laws of light."]],
   ["Do your work", "", [
     "My work lists everything your teacher has set. Click Start.",
     "Your answers save by themselves as you go. If the internet drops, they are kept on your phone or computer and sent as soon as you're back online.",
