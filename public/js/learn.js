@@ -140,7 +140,7 @@ export function renderLessonList(root, ctx) {
             h("div", { class: "lesson-meta" }, VIDEOS.has(l.id) ? h("span", { class: "chip blue" }, "▶ video") : null, l.demos.length ? h("span", { class: "chip grey" }, "lab") : null,
               prog[l.id]?.best !== undefined ? h("span", { class: "chip " + (prog[l.id].best >= 75 ? "green" : "amber") }, `quiz ${prog[l.id].best}%`) : null))))));
     }).filter(Boolean));
-    if (!list.children.length) list.append(h("p", { class: "empty" }, "No topic matches that. Try asking Prof. Atom instead!"));
+    if (!list.children.length) list.append(h("p", { class: "empty no-art" }, "No topic matches that. Try asking Prof. Atom instead!"));
   };
   q.addEventListener("input", draw);
   const mine = h("div");

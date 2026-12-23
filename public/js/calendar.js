@@ -128,6 +128,6 @@ export async function render(root, ctx) {
       !teacher ? h("button", { class: "btn secondary", onclick: () => turnOnReminders(ctx) }, "Remind me on this device") : null),
     h("p", { class: "muted small" }, "“Add to my phone calendar” downloads a file. Open it and your phone adds every date, with a reminder the evening before."),
     formBox,
-    h("section", { class: "card" }, h("h2", {}, "Coming up"), upcoming.length ? upcoming.slice(0, 30).map(row) : h("p", { class: "empty" }, "Nothing coming up.")),
+    h("section", { class: "card" }, h("h2", {}, "Coming up"), upcoming.length ? upcoming.slice(0, 30).map(row) : h("p", { class: "empty art-calendar" }, teacher ? "Nothing coming up. Press Add a date, or set a due date on any work." : "Nothing coming up. Dates from your teacher show here.")),
     h("section", { class: "card" }, gridBox));
 }

@@ -121,7 +121,7 @@ function joinScreen(root, ctx) {
   const codeIn = h("input", { type: "text", inputmode: "numeric", maxlength: 6, placeholder: "6-digit code", class: "live-code-in", autocomplete: "off" });
   const msg = h("p", { class: "error" });
   root.replaceChildren(h("div", { class: "page-head" }, h("h1", {}, "Live quiz"), h("p", { class: "muted" }, "Type the code your teacher shows on the board.")),
-    h("form", { class: "card live-join", onsubmit: (e) => { e.preventDefault(); const c = codeIn.value.replace(/\D/g, ""); if (c.length !== 6) { msg.textContent = "The code has 6 numbers."; return; } play(root, ctx, c); } }, codeIn, h("button", { class: "btn big", type: "submit" }, "Join"), msg));
+    h("form", { class: "card live-join", onsubmit: (e) => { e.preventDefault(); const c = codeIn.value.replace(/\D/g, ""); if (c.length !== 6) { msg.textContent = "The code has 6 numbers."; return; } play(root, ctx, c); } }, h("img", { class: "doodle", src: "img/doodles/quiz.svg", alt: "", width: 128, height: 88 }), codeIn, h("button", { class: "btn big", type: "submit" }, "Join"), msg));
   codeIn.focus();
 }
 function play(root, ctx, code) {

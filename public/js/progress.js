@@ -175,7 +175,7 @@ export async function render(root, ctx) {
     todayItems.length ? todayItems.map(({ t, kind }) => h("div", { class: "plan-row" },
       h("span", { class: "chip " + (kind === "New" ? "blue" : "amber") }, kind), h("strong", { class: "grow" }, t.title),
       h("button", { class: "btn small secondary", onclick: () => ctx.openLesson(t.id) }, "Study it"), rateBtns(t)))
-      : h("p", { class: "empty" }, doneToday.length ? "All done for today. Well done!" : "Nothing due today. Try a mock exam or pick any topic from the list below."));
+      : h("p", { class: "empty" + (doneToday.length ? " art-done" : "") }, doneToday.length ? "All done for today. Well done!" : "Nothing due today. Try a mock exam or pick any topic from the list below."));
 
   const weekCard = h("section", { class: "card" }, h("h2", {}, "Your next two weeks"),
     plan.slice(1).filter(d => d.review.length || d.fresh.length).length

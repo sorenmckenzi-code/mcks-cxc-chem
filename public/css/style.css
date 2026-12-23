@@ -839,3 +839,36 @@ html.lite .subject-card img, html.lite .tool-art, html.lite img.deco { display: 
 .b-msg.wait { background: #f4f6f9; }
 .b-msg ul, .b-msg ol { margin: .4rem 0 .2rem; padding-left: 1.2rem; }
 .b-foot { display: flex; justify-content: space-between; align-items: center; gap: .6rem; margin-top: 1.2rem; padding-top: .8rem; border-top: 1px solid var(--line); }
+
+/* ---------- hand-drawn doodles for empty states (img/doodles, original drawings) ---------- */
+.empty::before { content: ""; display: block; width: 128px; height: 88px; margin: 0 auto .5rem; background: url(../img/doodles/book.svg) center / contain no-repeat; }
+.empty.art-calendar::before { background-image: url(../img/doodles/calendar.svg); }
+.empty.art-done::before { background-image: url(../img/doodles/done.svg); }
+.empty.art-quiz::before { background-image: url(../img/doodles/quiz.svg); }
+.empty.no-art::before { display: none; }
+.doodle { display: block; width: 128px; height: 88px; margin: 0 auto .6rem; }
+@media print { .empty::before { display: none; } }
+/* phones: the header buttons get their own row instead of running off the screen */
+@media (max-width: 700px) {
+  .topbar .who { flex-wrap: wrap; gap: .4rem; width: 100%; }
+  .topbar .who .btn { flex: 1 1 auto; }
+}
+/* desk photo band (Google Flow artwork) under the menu */
+.desk-band { height: 128px; margin: -.4rem 0 1.1rem; border-radius: var(--radius); overflow: hidden; background: #e9dcc6; position: relative; }
+.desk-band img { width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; display: block; }
+.desk-band::before { content: ""; position: absolute; top: 0; bottom: 0; left: 28px; width: 2px; background: var(--margin); opacity: .55; }
+@media (max-width: 700px) { .desk-band { height: 84px; margin-top: 0; } .desk-band img { object-position: 80% 50%; } .desk-band::before { left: 14px; } }
+html.lite .desk-band { display: none; }
+@media print { .desk-band { display: none; } }
+/* front page: what's inside */
+.inside { margin: 2.6rem 0 1rem; }
+.inside > h2 { font-size: 1.5rem; margin-bottom: 1rem; }
+.inside-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.4rem; }
+.inside-item { margin: 0; }
+.inside-item img { width: 100%; height: auto; aspect-ratio: 3 / 2; object-fit: cover; object-position: left top; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; display: block; }
+.inside-item h3 { font-size: 1.05rem; margin: .7rem 0 .25rem; }
+.inside-item p { margin: 0; color: var(--muted); font-size: .95rem; max-width: 42ch; }
+@media (max-width: 860px) { .inside-grid { grid-template-columns: 1fr; } }
+html.lite .inside-item img { display: none; }
+/* wide screens: menu wraps to a second line instead of hiding tabs off the edge */
+@media (min-width: 701px) { .tabs { flex-wrap: wrap; overflow: visible; row-gap: .15rem; } }

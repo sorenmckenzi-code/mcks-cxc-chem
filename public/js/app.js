@@ -136,7 +136,17 @@ function shell(...content) {
   root.replaceChildren(banner || "", acting || "", header, h("main", { class: "container" }, ...content));
   motion.toTop();
 }
-function tabs(active) {
+// Flow desk photos shown as a calm band under the menu on the main browsing pages (hidden in low-data mode)
+const DESK = { lessons: "lessons", lab: "lab", calendar: "calendar", progress: "progress", library: "library", tools: "tools", live: "live" };
+function deskBand(name) {
+  return h("div", { class: "desk-band", "aria-hidden": "true" }, h("img", { src: `img/desk-${name}.jpg`, alt: "", width: 1124, height: 420, decoding: "async" }));
+}
+function tabs(active, art) {
+  const nav = navFor(active);
+  if (!art || !DESK[art]) return nav;
+  const f = document.createDocumentFragment(); f.append(nav, deskBand(DESK[art])); return f;
+}
+function navFor(active) {
   const t = (id, label, go) => h("button", { class: "tab" + (active === id ? " active" : ""), onclick: go }, label);
   if (user?.role !== "teacher") return h("nav", { class: "tabs" },
     t("home", "My work", showStudentHome),
@@ -167,22 +177,22 @@ function tabs(active) {
 const learnCtx = () => ({ api, user, toast, subject: curSubject(), openPapers: () => showPapers(), openTool: (t) => showTools(t), openLesson: (id, at) => showLesson(id, at), openList: () => showLessons(), openTeacher: (o) => showTeacher(o), openLab: (id) => showLab(id),
   openCustom: (id) => showCustom(id), editLesson: (id, topic) => showLessonEditor(id, topic), lessonsChanged: () => learnMod?.lessonsChanged() });
 let learnMod = null;
-async function learn(tab) {
-  const box = h("div", {}, h("p", { class: "muted" }, "Loading…")); shell(tabs(tab), box);
+async function learn(tab, art) {
+  const box = h("div", {}, h("p", { class: "muted" }, "Loading…")); shell(tabs(tab, art), box);
   try { learnMod = learnMod || await import("./learn.js"); }
   catch (e) { box.replaceChildren(h("div", { class: "card" }, h("p", {}, "Couldn't load this page — check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); throw e; }
   box.replaceChildren(); return box;
 }
-async function showLessons() { const box = await learn("lessons"); learnMod.renderLessonList(box, learnCtx()); }
+async function showLessons() { const box = await learn("lessons", "lessons"); learnMod.renderLessonList(box, learnCtx()); }
 async function showLesson(id, at) { const box = await learn("lessons"); learnMod.renderLesson(box, id, learnCtx()); if (at) setTimeout(() => document.getElementById(at)?.scrollIntoView(), 50); }
 async function showTeacher(opts = {}) { const box = await learn("teacher"); learnMod.renderTeacher(box, learnCtx(), opts); }
 async function showCustom(id) { const box = await learn("lessons"); await learnMod.renderCustom(box, id, learnCtx()); }
 async function showLessonEditor(id, topic) { const box = await learn("lessons"); await learnMod.renderLessonEditor(box, id, { ...learnCtx(), presetTopic: topic || "" }); }
-async function showLab(id) { const box = await learn("lab"); cleanup = learnMod.renderLab(box, id, learnCtx()); }
+async function showLab(id) { const box = await learn("lab", id ? null : "lab"); cleanup = learnMod.renderLab(box, id, learnCtx()); }
 // Each extra feature lives in its own file and is only downloaded when opened.
-async function feature(tab, file) {
-  shell(tabs(tab), h("p", { class: "muted" }, "Loading…"));
-  try { const mod = await import(file); const box = h("div"); shell(tabs(tab), box); return { mod, box }; }
+async function feature(tab, file, art) {
+  shell(tabs(tab, art), h("p", { class: "muted" }, "Loading…"));
+  try { const mod = await import(file); const box = h("div"); shell(tabs(tab, art), box); return { mod, box }; }
   catch (e) { console.error(e); shell(tabs(tab), h("div", { class: "card" }, h("p", {}, "Couldn't load this page. Check your internet connection."), h("button", { class: "btn", onclick: () => location.reload() }, "Try again"))); return {}; }
 }
 const featureCtx = () => ({ ...learnCtx(), toast, busy, curSubject, subj, newId, showEditorWith: (preset) => showEditor(null, preset), openPaper: (id) => showPapers(id), openTeacherSpace: (uid) => actAs(uid),
@@ -197,15 +207,15 @@ async function actAs(uid) {
 function stopActing() { user = api.stopActing(); learnMod?.lessonsChanged(); showAdmin(); }
 async function showDocs(extra = {}) { const { mod, box } = await feature("docs", "./docs.js"); if (mod) await mod.render(box, { ...featureCtx(), ...extra }); }
 async function showSba() { const { mod, box } = await feature("tools", "./sba.js"); if (mod) await mod.render(box, featureCtx()); }
-async function showLive() { const { mod, box } = await feature(user?.role === "teacher" ? "tools" : "live", "./livequiz.js"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
-async function showCalendar() { const { mod, box } = await feature("calendar", "./calendar.js"); if (mod) await mod.render(box, featureCtx()); }
+async function showLive() { const { mod, box } = await feature(user?.role === "teacher" ? "tools" : "live", "./livequiz.js", user?.role === "teacher" ? null : "live"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
+async function showCalendar() { const { mod, box } = await feature("calendar", "./calendar.js", "calendar"); if (mod) await mod.render(box, featureCtx()); }
 async function showAttendance(classId) { const { mod, box } = await feature("tools", "./attendance.js"); if (mod) await mod.render(box, { ...featureCtx(), classId }); }
 async function showParents() { const { mod, box } = await feature("tools", "./parents.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showShared() { const { mod, box } = await feature("library", "./shared.js"); if (mod) await mod.render(box, featureCtx()); }
 async function showBackup() { const { mod, box } = await feature("tools", "./backup.js"); if (mod) await mod.render(box, featureCtx()); }
-async function showProgress() { const { mod, box } = await feature("progress", "./progress.js"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
-async function showLibrary() { const { mod, box } = await feature("library", "./library.js"); if (mod) await mod.render(box, featureCtx()); }
-async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
+async function showProgress() { const { mod, box } = await feature("progress", "./progress.js", "progress"); if (mod) { await mod.render(box, featureCtx()); cleanup = () => mod.stop?.(); } }
+async function showLibrary() { const { mod, box } = await feature("library", "./library.js", "library"); if (mod) await mod.render(box, featureCtx()); }
+async function showTools(tool) { const { mod, box } = await feature("tools", "./tools.js", tool ? null : "tools"); if (mod) await mod.render(box, { ...featureCtx(), tool }); }
 async function showHelp() {
   const mod = await import("./help.js");
   const box = h("div");
@@ -299,7 +309,17 @@ function showLogin() {
     h("div", { class: "hero-strip" }, SUBJECTS.map(sj => h("figure", { style: `--c:${sj.color}` },
       h("img", { src: subjectImage(sj.id), alt: "", loading: "eager", decoding: "async" }),
       h("figcaption", { title: sj.blurb }, sj.name)))));
-  shell(hero, demo, h("div", { class: "grid2 login-grid" }, studentForm, teacherForm), err,
+  // what's inside: real screenshots of the site, so visitors (and Google) can see what it does
+  const shot = (img, title, text) => h("figure", { class: "inside-item" },
+    h("img", { src: `img/shots/${img}.jpg`, alt: `Screenshot: ${title}`, width: 900, height: 600, loading: "lazy", decoding: "async" }),
+    h("figcaption", {}, h("h3", {}, title), h("p", {}, text)));
+  const inside = h("section", { class: "inside", "aria-labelledby": "inside-h" },
+    h("h2", { id: "inside-h" }, "What's inside"),
+    h("div", { class: "inside-grid" },
+      shot("lesson", "Lessons that talk you through it", "Every syllabus topic has notes, a short hand-drawn animation with a voice, questions and past-paper practice. Students go at their own pace."),
+      shot("lab", "A virtual lab for every subject", "Over a hundred simulations: build atoms, titrate, balance a budget, read a map. Change something and see what happens."),
+      shot("library", "Ready-made work for teachers", "Quizzes, homework with mark schemes, unit tests and practice papers. Add them to your space, edit them, and the site marks them.")));
+  shell(hero, demo, h("div", { class: "grid2 login-grid" }, studentForm, teacherForm), err, inside,
     h("footer", { class: "site-foot" }, h("a", { class: "linkish small", href: "builder.html" }, "Make your own free site like this"), h("span", { class: "muted small" }, " · "), h("button", { class: "linkish small", onclick: () => showPrivacy() }, "Privacy"), h("span", { class: "muted small" }, " · "), h("button", { class: "linkish small", onclick: () => showHelp() }, "Help")));
   motion.heroReveal(hero);
 }
@@ -1028,7 +1048,7 @@ async function showStudentHome() {
       h("div", {}, h("h1", {}, `Hi, ${user.name.split(" ")[0]}!`), h("p", { class: "lead" }, todo.length ? `You have ${todo.length} thing${todo.length === 1 ? "" : "s"} to do.` : "You're all caught up."))),
     h("div", { id: "home-strip" }),
     recent.length ? h("section", { class: "card notices" }, h("h2", {}, "Notices from your teacher"), recent.map(n => h("div", { class: "notice-row" }, h("div", {}, n.text), h("div", { class: "muted small" }, n.createdAt ? fmtDate(n.createdAt) : "")))) : null,
-    h("h2", {}, "To do"), todo.length ? todo.map(item) : h("p", { class: "empty" }, "Nothing to do right now."),
+    h("h2", {}, "To do"), todo.length ? todo.map(item) : h("p", { class: "empty art-done" }, "Nothing to do right now. New work from your teacher will show here."),
     done.length ? [h("h2", {}, "Done"), done.map(item)] : null);
   // streak, exam countdown and the next dates (loaded after the page shows, so it stays fast)
   Promise.all([import("./progress.js"), import("./calendar.js"), api.getStudy ? api.getStudy().catch(() => null) : null, api.listEvents ? api.listEvents().catch(() => []) : []]).then(([P, C, study, events]) => {

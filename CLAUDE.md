@@ -65,3 +65,9 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - `backup.js`: JSON of everything + CSV of all marks (uses `api.listAssignmentsAll` etc., unfiltered by subject).
 - `settings.js` (header "Settings"): text size, OpenDyslexic (self-hosted, OFL), high contrast, less motion, low-data mode (`html.lite`: no web photos, device voice), offline save (fetches `offline-files.json`, generated in pages.yml). Firestore uses `persistentLocalCache`; `sw.js` keeps Firebase SDK and fonts in `mcks-libs-v1`.
 - New subjects: Mathematics (rabbit host), English A (parrot), Information Technology (mouse), Geography (bear), Principles of Business (lion); content in `lib-mathematics.js`, `lib-english-a.js`, `lib-information-technology.js`, `lib-geography.js`, `lib-principles-of-business.js` (6 MCQs per topic); sims in `sims-more.js`; Flow pictures `img/subject-<id>.jpg`.
+
+## Look and artwork (added Dec 2026)
+- Desk photo bands (`img/desk-<name>.jpg`, made in Google Flow, owner's account): `tabs(active, art)` adds one under the menu on Lessons, Virtual lab (list), Calendar, My progress, Ready-made, Tools (list) and the student Live quiz. Hidden in low-data mode and print.
+- Empty states (`.empty`) show original hand-drawn doodles from `img/doodles/` (book default; `art-calendar`, `art-done`, `art-quiz`; `no-art` to hide).
+- Front page "What's inside" uses real screenshots in `img/shots/` (retake them in demo mode if the screens change).
+- Menus wrap onto a second line on wide screens; on phones the header buttons get their own row.
