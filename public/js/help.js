@@ -15,9 +15,9 @@ const TEACHER = [
   ["Create your teacher account", "Do this once.", [
     "On the front page, find Teacher sign in and click “New teacher? Create an account”.",
     "Type your name the way students should see it (for example Ms. Brown), tick the subjects you teach, then type your email and a password of at least 6 characters.",
-    "Click Create teacher account.",
+    "Click Create teacher account. Or, after ticking your subjects, press Continue with Google to use your Google account instead of a password.",
     "The site owner checks new teacher accounts. You'll see “Waiting for approval” until they approve you. Click Check again later.",
-    "Once you're approved, sign in with the same email and password any time.",
+    "Once you're approved, sign in the same way any time: your email and password, or Continue with Google.",
   ], ["Your classes, students and marks are private to you. Other teachers, even in the same subject, can't see them."]],
   ["Choose or change your subject", "If you teach more than one subject, each one has its own classes, lessons, papers and work.", [
     "Use the subject box at the top of the page to switch subjects.",

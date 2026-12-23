@@ -872,3 +872,9 @@ html.lite .desk-band { display: none; }
 html.lite .inside-item img { display: none; }
 /* wide screens: menu wraps to a second line instead of hiding tabs off the edge */
 @media (min-width: 701px) { .tabs { flex-wrap: wrap; overflow: visible; row-gap: .15rem; } }
+/* teacher sign-in: Google button */
+.google-btn { display: flex; align-items: center; justify-content: center; gap: .6rem; width: 100%; background: #fff; color: #1f1f1f; border: 1px solid #747775; font-weight: 600; }
+.google-btn:hover { background: #f6f8fc; }
+.g-logo { line-height: 0; }
+.or-line { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin: .9rem 0 .2rem; }
+.or-line::before, .or-line::after { content: ""; flex: 1; border-top: 1px solid var(--line); }

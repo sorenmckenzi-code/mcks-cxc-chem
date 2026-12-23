@@ -4,6 +4,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import {
   getAuth, initializeAuth, inMemoryPersistence, onAuthStateChanged,
   signInWithEmailAndPassword, createUserWithEmailAndPassword, signOut, sendPasswordResetEmail,
+  GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult,
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, initializeFirestore, persistentLocalCache, persistentMultipleTabManager, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, query, where,
@@ -46,6 +47,11 @@ function friendly(e) {
   if (c.includes("weak-password")) return new Error("Password must be at least 6 characters.");
   if (c.includes("too-many-requests")) return new Error("Too many tries. Wait a few minutes and try again.");
   if (c.includes("permission-denied")) return new Error("You are not allowed to do that (permission denied).");
+  if (c.includes("popup-closed-by-user") || c.includes("cancelled-popup-request")) return new Error("Google sign-in was closed before it finished. Try again.");
+  if (c.includes("operation-not-allowed")) return new Error("Google sign-in isn't switched on for this site yet. Use your email and password for now.");
+  if (c.includes("unauthorized-domain")) return new Error("Google sign-in isn't allowed on this web address yet. Use your email and password for now.");
+  if (c.includes("account-exists-with-different-credential")) return new Error("That email already has an account. Sign in with your email and password.");
+  if (c.includes("network-request-failed")) return new Error("No internet connection. Check it and try again.");
   return e instanceof Error ? e : new Error(String(e));
 }
 
@@ -53,6 +59,7 @@ let current = null, realProfile = null;
 const imgCache = new Map();
 const IMG_CACHE = "mcks-img-v1";
 let authCb = null;
+let googleBusy = false;
 let emitSeq = 0;
 async function emit(user) {
   const seq = ++emitSeq;
@@ -61,6 +68,11 @@ async function emit(user) {
   const snap = await getDocC(doc(db, "users", user.uid)).catch(() => null);
   if (seq !== emitSeq) return; // a newer sign-in event already took over
   const data = snap && snap.exists() ? snap.data() : null;
+  // A teacher who came back from a Google sign-in page (redirect) and has no profile yet: make one now
+  if (!data && snap && !googleBusy && user.providerData.some(p => p.providerId === "google.com")) {
+    let subjects = []; try { subjects = JSON.parse(sessionStorage.getItem("mcks-google-subjects") || "[]"); sessionStorage.removeItem("mcks-google-subjects"); } catch (e) {}
+    try { await makeTeacherProfile(user, user.displayName || user.email.split("@")[0], subjects); return; } catch (e) { console.error(e); }
+  }
   current = data ? { uid: user.uid, ...data } : { uid: user.uid, role: "none", email: user.email };
   authCb && authCb({ ...current });
 }
@@ -84,7 +96,27 @@ export const api = {
   mode: "firebase",
   tutorAvailable: !!TUTOR_URL,
 
-  onAuth(cb) { authCb = cb; onAuthStateChanged(auth, emit); },
+  onAuth(cb) { authCb = cb; onAuthStateChanged(auth, emit); getRedirectResult(auth).catch(e => console.warn("Google redirect:", e?.code || e)); },
+  // Teachers can also sign in (or sign up) with their Google account. New Google teachers wait for approval like everyone else.
+  teacherGoogle: wrap(async (subjects = []) => {
+    const provider = new GoogleAuthProvider(); provider.setCustomParameters({ prompt: "select_account" });
+    googleBusy = true;
+    try {
+      let cred;
+      try { cred = await signInWithPopup(auth, provider); }
+      catch (e) {
+        const c = e?.code || "";
+        if (c.includes("popup-blocked") || c.includes("operation-not-supported")) { // e.g. some phone apps: go to Google's page instead
+          googleBusy = false; try { sessionStorage.setItem("mcks-google-subjects", JSON.stringify(subjects)); } catch (x) {}
+          await signInWithRedirect(auth, provider); return;
+        }
+        throw e;
+      }
+      const snap = await getDocC(doc(db, "users", cred.user.uid));
+      if (!snap.exists()) await makeTeacherProfile(cred.user, cred.user.displayName || cred.user.email.split("@")[0], subjects);
+      else await emit(cred.user);
+    } finally { googleBusy = false; }
+  }),
   teacherSignIn: wrap(async (email, pw) => {
     const cred = await signInWithEmailAndPassword(auth, email.trim(), pw);
     // Finish a teacher profile that was interrupted during sign-up

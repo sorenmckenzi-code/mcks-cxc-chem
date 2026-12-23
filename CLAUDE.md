@@ -8,6 +8,7 @@ Owner: a CSEC Chemistry teacher in Jamaica (not a programmer). They ask for chan
 - `public/js/backend-firebase.js` — live data (Firebase Auth + Firestore, SDK 10.12.2 from gstatic CDN). `backend-demo.js` — same API on localStorage, used when `firebaseConfig` is null (handy for local testing).
 - `public/js/marking.js` — auto-marking rules. `avatar.js` — Prof. Atom. `sample-quiz.js` — starter CSEC quiz.
 - Firebase project: `mcks-cxc-chem` (Spark/free plan). Teacher account: the owner's Gmail (it is set in the live Firestore rules in the Firebase console; in this public copy it is replaced by TEACHER_EMAIL_HERE — put the real address back only when pasting rules into Firebase).
+- Teachers can also use "Continue with Google" (`api.teacherGoogle(subjects)`: popup, falls back to redirect; a new Google teacher gets a profile like sign-up, pending unless the owner). Google provider is on in Firebase (public name "MCK Schools Hub") and `sorenmckenzi-code.github.io` is an authorized domain.
 - Students log in with username `CLASSCODE-NN` + 6-digit pass key (Firebase email `code-n@students.chemclass.app`).
 
 ## Deploying

@@ -92,6 +92,7 @@ export const api = {
   async resetDemo() { memory = seed(); save(); emitAuth(); },
   async teacherSignIn() { return this.demoLogin("teacher"); },
   async teacherSignUp() { return this.demoLogin("teacher"); },
+  async teacherGoogle() { return this.demoLogin("teacher"); },
   async updateMyProfile(patch) { const u = me(); Object.assign(load().users[u.uid], clone(patch)); save(); },
   async claimAdmin() { const u = me(); load().users[u.uid].admin = true; save(); return true; },
   async actAs(uid) { const db = load(); const real = db.users[db.session]; if (!real?.admin) err("Only the site owner can do this."); const t = db.users[uid]; if (!t || t.role !== "teacher") err("That teacher isn't approved yet."); acting = uid; return { ...clone(t), uid, actingAs: true, admin: false, ownerName: real.name }; },

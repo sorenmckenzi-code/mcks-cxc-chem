@@ -172,7 +172,7 @@ function stepFirebase() {
     steps(
       [link("https://console.firebase.google.com/", "Open the Firebase console"), " and sign in with your Google account."],
       ["Press ", strong("Create a project"), " (or ", strong("Add project"), "). Give it a name. You can switch Google Analytics off."],
-      ["In the left menu: ", strong("Build → Authentication → Get started"), ". Choose ", strong("Email/Password"), ", switch on the first switch, and press ", strong("Save"), "."],
+      ["In the left menu: ", strong("Build → Authentication → Get started"), ". Choose ", strong("Email/Password"), ", switch on the first switch, and press ", strong("Save"), ". Then press ", strong("Add new provider → Google"), ", switch it on, pick your email as the support email, and press ", strong("Save"), " (this gives teachers a Continue with Google button)."],
       [strong("Build → Firestore Database → Create database"), ". Pick a location near you (for Jamaica, ", h("code", {}, "us-east1"), "), choose ", strong("production mode"), ", and press ", strong("Create"), "."],
       [strong("Authentication → Settings → Authorized domains → Add domain"), ", and add ", ghUser() ? copyLine(host()) : h("em", {}, "your GitHub address from step 2 (yourname.github.io)"), "."],
       ["Press the ⚙️ gear → ", strong("Project settings"), ". Under ", strong("Your apps"), " press the web button ", h("code", {}, "</>"), ", type any nickname, and press ", strong("Register app"), ". Copy everything Firebase shows from ", h("code", {}, "const firebaseConfig = {"), " to ", h("code", {}, "};"), " and paste it below."]),
